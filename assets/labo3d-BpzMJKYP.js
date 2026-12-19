@@ -1,4 +1,4 @@
-import{_ as e,a as t,c as n,d as r,f as i,g as a,h as o,i as s,l as c,m as ee,n as l,o as te,p as u,r as ne,s as re,t as ie,u as ae,v as oe,y as d}from"./personnage3d-OaxCHi2Q.js";import{n as se,r as ce}from"./index-DCiPbgtn.js";var f=Math.asin(.62),le=12.5,ue=.95,p=5.6,de=2.2;async function m(m,pe){let me=new AbortController,h={signal:me.signal};m.innerHTML=`
+import{_ as e,a as t,c as n,d as r,f as i,g as a,h as o,i as s,l as c,m as ee,n as l,o as te,p as u,r as ne,s as re,t as ie,u as ae,v as oe,y as d}from"./personnage3d-D6F2n5rK.js";import{n as se,r as ce}from"./index-BR_jwrcY.js";var f=Math.asin(.62),le=12.5,ue=.95,p=5.6,de=2.2;async function m(m,pe){let me=new AbortController,h={signal:me.signal};m.innerHTML=`
     <section class="ecran labo3d">
       <canvas class="toile-3d"></canvas>
       <canvas class="toile-repli"></canvas>
