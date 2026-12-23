@@ -1556,20 +1556,31 @@ var Classement = class {
 		const c = verifierCourse(niveau, recu, (Date.now() - debut) / 1e3);
 		if (!c) return repondre({ refus: "score" }, 422);
 		const pseudo = this.comptes.pseudoDuJoueur(recu.joueur);
-		const nom = pseudo || nettoyerNom(String(recu.nom ?? ""));
-		if (!nom || !nomAcceptable(nom)) return repondre({ refus: "nom" }, 422);
-		if (!pseudo && this.comptes.pseudoPris(nom)) return repondre({ refus: "pris" }, 409);
-		if (this.sql.exec("SELECT 1 AS vu FROM score WHERE course = ?", course).toArray().length) return repondre({ refus: "deja" }, 409);
-		this.sql.exec(`INSERT INTO score (saison, niveau, joueur, nom, score, metres, meteo, date, course) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		const choisi = nettoyerNom(String(recu.nom ?? ""));
+		const avis = pseudo || !choisi ? void 0 : !nomAcceptable(choisi) ? "nom" : this.comptes.pseudoPris(choisi) ? "pris" : void 0;
+		const nom = pseudo || (avis ? "" : choisi) || this.nomInvite(recu.joueur);
+		const deja = this.sql.exec("SELECT joueur FROM score WHERE course = ?", course).toArray()[0];
+		if (deja && deja.joueur !== recu.joueur) return repondre({ refus: "deja" }, 409);
+		if (deja) this.sql.exec("UPDATE score SET nom = ? WHERE course = ?", nom, course);
+		else this.sql.exec(`INSERT INTO score (saison, niveau, joueur, nom, score, metres, meteo, date, course) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (saison, niveau, joueur) DO UPDATE SET nom = excluded.nom, score = excluded.score, metres = excluded.metres,
          meteo = excluded.meteo, date = excluded.date, course = excluded.course WHERE excluded.score > score.score`, saison, niveau, recu.joueur, nom, c.score, c.metres, c.meteo, Date.now(), course);
 		this.sql.exec(`DELETE FROM score WHERE saison = ? AND niveau = ? AND joueur NOT IN
         (SELECT joueur FROM score WHERE saison = ? AND niveau = ? ORDER BY score DESC, date LIMIT ?)`, saison, niveau, saison, niveau, REGLES_CLASSEMENT.gardees);
-		const rang = this.sql.exec("SELECT course FROM score WHERE saison = ? AND niveau = ? ORDER BY score DESC, date", saison, niveau).toArray().findIndex((l) => l.course === course);
+		const rang = this.sql.exec("SELECT joueur FROM score WHERE saison = ? AND niveau = ? ORDER BY score DESC, date", saison, niveau).toArray().findIndex((l) => l.joueur === recu.joueur);
 		return repondre({
 			rang: rang < 0 ? null : rang,
+			nom,
+			avis,
 			tableau: this.tableau(saison, niveau)
 		});
+	}
+	/** « Invité 1234 » : toujours le même pour un appareil, sans rien dire de lui. */
+	nomInvite(joueur) {
+		for (let n = parseInt(joueur.slice(-8), 16);; n++) {
+			const nom = `Invité ${1e3 + n % 9e3}`;
+			if (nomAcceptable(nom) && !this.comptes.pseudoPris(nom)) return nom;
+		}
 	}
 	tableau(saison, niveau) {
 		return this.sql.exec("SELECT nom, score, metres, meteo FROM score WHERE saison = ? AND niveau = ? ORDER BY score DESC, date LIMIT ?", saison, niveau, REGLES_CLASSEMENT.taille).toArray().map((l) => ({
