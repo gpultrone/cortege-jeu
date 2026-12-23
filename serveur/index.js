@@ -356,11 +356,185 @@ var REGLES_CLASSEMENT = {
 	/** Demandes acceptées par minute et par adresse. */
 	demandesParMinute: 30
 };
+/** Comptes des joueurs (demande de Guigz, 23 décembre, §23.19) : durée de connexion et limites. */
+var REGLES_COMPTE = {
+	/** On reste connecté tant qu'on joue au moins une fois dans ce délai (jours). */
+	joursSession: 180,
+	/** Taille maximale d'une sauvegarde reçue (caractères). */
+	tailleSauvegarde: 2e4
+};
 // src/engine/course/scores.ts
 /** Nom tel qu'il est gardé : sans caractères de contrôle ni espaces en trop, et court. */
 function nettoyerNom(nom) {
 	return [...nom.replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim()].slice(0, REGLES_SCORES.longueurNom).join("").trim();
 }
+// src/serveur/google.ts
+var CLES = "https://www.googleapis.com/oauth2/v3/certs";
+var EMETTEURS = ["accounts.google.com", "https://accounts.google.com"];
+var gardees = {
+	cles: [],
+	jusqua: 0
+};
+async function clesGoogle() {
+	if (Date.now() < gardees.jusqua) return gardees.cles;
+	const r = await fetch(CLES);
+	if (!r.ok) throw new Error("clés Google injoignables");
+	const duree = Number(/max-age=(\d+)/.exec(r.headers.get("Cache-Control") ?? "")?.[1] ?? 300);
+	gardees = {
+		cles: (await r.json()).keys,
+		jusqua: Date.now() + duree * 1e3
+	};
+	return gardees.cles;
+}
+var octets = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+var lire = (t) => JSON.parse(new TextDecoder().decode(octets(t)));
+/**
+* `clients` : numéros d'application acceptés. Renvoie le numéro Google de la personne, qui ne change jamais, ou null
+* pour un jeton refusé ; échoue si Google est injoignable.
+*/
+async function verifierGoogle(jeton, clients) {
+	const morceaux = jeton.split(".");
+	if (morceaux.length !== 3) return null;
+	let entete;
+	let contenu;
+	let signature;
+	try {
+		[entete, contenu, signature] = [
+			lire(morceaux[0]),
+			lire(morceaux[1]),
+			octets(morceaux[2])
+		];
+	} catch {
+		return null;
+	}
+	if (entete.alg !== "RS256") return null;
+	const publique = (await clesGoogle()).find((c) => c.kid === entete.kid);
+	if (!publique) return null;
+	const algo = {
+		name: "RSASSA-PKCS1-v1_5",
+		hash: "SHA-256"
+	};
+	const cle = await crypto.subtle.importKey("jwk", {
+		kty: publique.kty,
+		n: publique.n,
+		e: publique.e
+	}, algo, false, ["verify"]);
+	if (!await crypto.subtle.verify(algo.name, cle, signature, new TextEncoder().encode(`${morceaux[0]}.${morceaux[1]}`))) return null;
+	const { aud, iss, exp, sub } = contenu;
+	if (typeof aud !== "string" || !clients.includes(aud) || !EMETTEURS.includes(String(iss))) return null;
+	if (typeof exp !== "number" || exp * 1e3 <= Date.now() || typeof sub !== "string" || !sub) return null;
+	return sub;
+}
+// src/serveur/comptes.ts
+var ok = (corps) => ({
+	corps,
+	status: 200
+});
+var refuser = (refus, status) => ({
+	corps: { refus },
+	status
+});
+var JOUR = 864e5;
+var UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+var auHasard = () => [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(32))].map((x) => x.toString(16).padStart(2, "0")).join("");
+var Comptes = class {
+	sql;
+	env;
+	signer;
+	constructor(sql, env, signer) {
+		this.sql = sql;
+		this.env = env;
+		this.signer = signer;
+		for (const table of [
+			"compte (id TEXT PRIMARY KEY, joueur TEXT NOT NULL, cree INTEGER NOT NULL, vu INTEGER NOT NULL, version INTEGER NOT NULL, envoi TEXT NOT NULL, sauvegarde TEXT NOT NULL)",
+			"identite (sorte TEXT NOT NULL, cle TEXT NOT NULL, compte TEXT NOT NULL, PRIMARY KEY (sorte, cle))",
+			"session (cle TEXT PRIMARY KEY, compte TEXT NOT NULL, expire INTEGER NOT NULL)"
+		]) this.sql.exec(`CREATE TABLE IF NOT EXISTS ${table}`);
+		this.sql.exec("CREATE INDEX IF NOT EXISTS identite_compte ON identite (compte)");
+		this.sql.exec("CREATE INDEX IF NOT EXISTS session_compte ON session (compte)");
+	}
+	modes() {
+		return ok({ google: this.clients()[0] ?? null });
+	}
+	async traiter(action, recu) {
+		if (action === "google") return this.parGoogle(recu);
+		if (![
+			"lire",
+			"sauver",
+			"quitter",
+			"supprimer"
+		].includes(action)) return refuser("inconnu", 404);
+		const cle = await this.signer(`session:${String(recu.session ?? "")}`);
+		const compte = this.sql.exec("SELECT c.*, s.expire FROM session s JOIN compte c ON c.id = s.compte WHERE s.cle = ? AND s.expire > ?", cle, Date.now()).toArray()[0];
+		if (!compte) return refuser("session", 401);
+		const id = String(compte.id);
+		if (action === "quitter") {
+			this.sql.exec("DELETE FROM session WHERE cle = ?", cle);
+			return ok({ fait: true });
+		}
+		if (action === "supprimer") {
+			this.sql.exec("DELETE FROM score WHERE joueur = ?", compte.joueur);
+			this.sql.exec("DELETE FROM session WHERE compte = ?", id);
+			this.sql.exec("DELETE FROM identite WHERE compte = ?", id);
+			this.sql.exec("DELETE FROM compte WHERE id = ?", id);
+			return ok({ fait: true });
+		}
+		if (action === "lire") {
+			const expire = Date.now() + REGLES_COMPTE.joursSession * JOUR;
+			if (expire - Number(compte.expire) > JOUR) {
+				this.sql.exec("UPDATE session SET expire = ? WHERE cle = ?", expire, cle);
+				this.sql.exec("UPDATE compte SET vu = ? WHERE id = ?", Date.now(), id);
+			}
+			return ok({
+				version: compte.version,
+				envoi: compte.envoi,
+				sauvegarde: compte.sauvegarde ? JSON.parse(String(compte.sauvegarde)) : null
+			});
+		}
+		if (recu.version !== compte.version) return refuser("version", 409);
+		if (typeof recu.envoi !== "string" || !UUID.test(recu.envoi) || !recu.sauvegarde || typeof recu.sauvegarde !== "object") return refuser("illisible", 400);
+		const version = Number(compte.version) + 1;
+		this.sql.exec("UPDATE compte SET sauvegarde = ?, version = ?, envoi = ?, vu = ? WHERE id = ?", JSON.stringify(recu.sauvegarde), version, recu.envoi, Date.now(), id);
+		return ok({ version });
+	}
+	clients() {
+		return (this.env.GOOGLE_CLIENTS ?? "").split(",").map((c) => c.trim()).filter(Boolean);
+	}
+	async parGoogle({ jeton, joueur }) {
+		if (!this.clients().length) return refuser("indisponible", 503);
+		if (typeof jeton !== "string") return refuser("illisible", 400);
+		let google;
+		try {
+			google = await verifierGoogle(jeton, this.clients());
+		} catch {
+			return refuser("google", 502);
+		}
+		if (!google) return refuser("google", 403);
+		return this.connecter("google", await this.signer(`google:${google}`), joueur);
+	}
+	/** Retrouve le compte de cette identité, ou le crée, puis ouvre une session. */
+	async connecter(sorte, identite, joueur) {
+		const session = auHasard();
+		const cle = await this.signer(`session:${session}`);
+		const maintenant = Date.now();
+		let compte = String(this.sql.exec("SELECT compte FROM identite WHERE sorte = ? AND cle = ?", sorte, identite).toArray()[0]?.compte ?? "");
+		const nouveau = !compte;
+		if (nouveau) {
+			compte = crypto.randomUUID();
+			const libre = typeof joueur === "string" && UUID.test(joueur) && !this.sql.exec("SELECT 1 AS pris FROM compte WHERE joueur = ?", joueur).toArray().length;
+			this.sql.exec("INSERT INTO compte VALUES (?, ?, ?, ?, 0, '', '')", compte, libre ? joueur : crypto.randomUUID(), maintenant, maintenant);
+			this.sql.exec("INSERT INTO identite VALUES (?, ?, ?)", sorte, identite, compte);
+		}
+		this.sql.exec("DELETE FROM session WHERE expire < ?", maintenant);
+		this.sql.exec("INSERT INTO session VALUES (?, ?, ?)", cle, compte, maintenant + REGLES_COMPTE.joursSession * JOUR);
+		return ok({
+			session,
+			compte,
+			joueur: this.sql.exec("SELECT joueur FROM compte WHERE id = ?", compte).toArray()[0].joueur,
+			nouveau
+		});
+	}
+};
 var deroule = [
 	{
 		nom: "L’échauffement",
@@ -693,7 +867,8 @@ var Classement = class {
 	secret;
 	demandes = /* @__PURE__ */ new Map();
 	minute = 0;
-	constructor(etat) {
+	comptes;
+	constructor(etat, env = {}) {
 		this.sql = etat.storage.sql;
 		this.sql.exec("CREATE TABLE IF NOT EXISTS reglage (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL)");
 		this.sql.exec(`CREATE TABLE IF NOT EXISTS score (
@@ -703,24 +878,31 @@ var Classement = class {
 		this.sql.exec("CREATE INDEX IF NOT EXISTS par_score ON score (saison, niveau, score DESC, date)");
 		this.sql.exec("INSERT OR IGNORE INTO reglage VALUES ('secret', ?)", crypto.randomUUID() + crypto.randomUUID());
 		this.secret = String(this.sql.exec("SELECT valeur FROM reglage WHERE cle = 'secret'").toArray()[0].valeur);
+		this.comptes = new Comptes(this.sql, env, (t) => this.signer(`compte:${t}`));
 	}
 	async fetch(demande) {
 		const chemin = new URL(demande.url);
+		const compte = /^\/compte\/([a-z]+)$/.exec(chemin.pathname)?.[1];
 		if (this.trop(demande.headers.get("CF-Connecting-IP") ?? "")) return repondre({ refus: "attends" }, 429);
 		if (demande.method === "GET" && chemin.pathname === "/classement") {
 			const saison = Number(chemin.searchParams.get("saison"));
 			if (!estSaison(saison)) return repondre({ refus: "saison" }, 400);
 			return repondre(Object.fromEntries(Object.keys(NIVEAUX_COURSE).map((n) => [n, this.tableau(saison, n)])));
 		}
+		if (demande.method === "GET" && compte === "modes") return repondre(this.comptes.modes().corps);
 		if (demande.method !== "POST") return repondre({ refus: "inconnu" }, 404);
 		let recu;
 		try {
 			const texte = await demande.text();
-			if (texte.length > TAILLE_MAX) return repondre({ refus: "illisible" }, 400);
+			if (texte.length > (compte ? REGLES_COMPTE.tailleSauvegarde : TAILLE_MAX)) return repondre({ refus: "illisible" }, 400);
 			recu = JSON.parse(texte);
 			if (!recu || typeof recu !== "object") throw new Error();
 		} catch {
 			return repondre({ refus: "illisible" }, 400);
+		}
+		if (compte) {
+			const { corps, status } = await this.comptes.traiter(compte, recu);
+			return repondre(corps, status);
 		}
 		if (chemin.pathname === "/depart") return this.depart(recu);
 		if (chemin.pathname === "/score") return this.publier(recu);
