@@ -118,6 +118,9 @@ var REGLES_COURSE = {
 	bordTrottoir: 2.95,
 	seuilTrottoir: .55,
 	allureTrottoir: .75,
+	/** Passage gardé sur le trottoir au ras d'un véhicule : jeu en plus de la largeur du héros (couloirs), marge avant et après (m). */
+	jeuPassage: .12,
+	margePassage: 1.4,
 	partTrebucheTrottoir: .7,
 	demiHeros: .16,
 	/** Déplacement en travers : vitesse maximale (couloirs/s), accélération (couloirs/s²), rappel vers le point visé (1/s). */
@@ -220,14 +223,12 @@ var REGLES_COURSE = {
 		chanceCache: .3,
 		chancePiege: .7,
 		desCache: 640,
-		/** Grand saut depuis le toit (23 décembre) : durée (s), élan en plus de la chute (m), distance où il retombe (m) ; à
-		* partir de `desRalenti` (part du saut) et pendant toute la roulade, le temps passe `ralenti` fois plus lentement. */
+		/** Grand saut depuis le toit (23 décembre) : durée (s), élan en plus de la chute (m), distance où il retombe (m). Sans
+		* ralenti à l'arrivée (retiré à la demande de Guigz le 23 décembre, 16h05). */
 		bond: {
 			duree: .75,
 			elan: 1,
-			portee: 5.2,
-			desRalenti: .7,
-			ralenti: .4
+			portee: 5.2
 		}
 	},
 	/** Pièces difficiles (pieces.ts) : `chance` par endroit risqué, `chanceFourgon` pour un fourgon sans piège, `chanceArc` d'en avoir une seconde dans l'arc du grand saut ; `chanceTrottoir` par rangée, dont `partObjet` d'objets (bulle, pancarte, prospectus) au lieu d'une pièce ; rayon et longueur de prise (couloirs, m) ; décalage sur le
@@ -416,6 +417,48 @@ var REGLES_COMPTE = {
 	/** Lettres et chiffres d'un pseudo, au moins ; au plus, la longueur d'un nom du tableau des scores. */
 	pseudoMin: 3
 };
+/** Mesure anonyme des parties, bugs et idées des joueurs (demande de Guigz, 23 décembre, §23.27). */
+var REGLES_MESURES = {
+	/** Durée de conservation des mesures et des idées, et du repère gardé sur l'appareil (jours) : 13 mois. */
+	conserver: 395,
+	/** Un bug qui ne revient plus est oublié après ce délai (jours). */
+	oublierErreur: 90,
+	/** Écritures par jour au plus, sur les 100 000 gratuites que se partagent le classement, les comptes et les mesures. */
+	ecrituresParJour: 4e4,
+	/** Lignes relues au plus pour un tableau de bord (les plus récentes), sur 5 millions de lectures gratuites par jour. */
+	lignesLues: 2e4,
+	/** Taille maximale d'un envoi (caractères). */
+	tailleEnvoi: 12e3,
+	/** Envois par minute et par adresse. */
+	demandesParMinute: 40,
+	/** Bugs différents gardés, et envoyés au plus par visite. */
+	erreursGardees: 300,
+	erreursParVisite: 5,
+	/** Idées : longueur, nombre par jour et par appareil, nombre par jour en tout. */
+	longueurIdee: 500,
+	ideesParAppareil: 5,
+	ideesParJour: 200,
+	/** « Trop facile ? » est demandé à la fin de ces courses-là seulement (numéro de course du joueur). */
+	avisApres: [
+		3,
+		8,
+		20,
+		50
+	],
+	/** Tranche de distance du tableau de bord (m), et nombre de tranches. */
+	tranche: 250,
+	tranches: 12,
+	/** Constats du tableau de bord : nombre minimal de cas avant d'en tirer quoi que ce soit, puis seuils (à ajuster). */
+	minimum: 20,
+	courseCourte: 200,
+	partCourtesHaute: .4,
+	partCauseHaute: .35,
+	partAvisHaute: .4,
+	partPerduesChargement: .2,
+	ipsBasse: 30,
+	partLentesHaute: .2,
+	retourBas: .15
+};
 // src/engine/course/scores.ts
 /** Nom tel qu'il est gardé : sans caractères de contrôle ni espaces en trop, et court. */
 function nettoyerNom(nom) {
@@ -597,16 +640,16 @@ function nomAcceptable(nom) {
 	return ![...mots, ...isolees].some((m) => MOTS.includes(m) || MOTS.includes(m.replace(/(.)\1{2,}/g, "$1")));
 }
 // src/serveur/comptes.ts
-var ok = (corps) => ({
+var ok$1 = (corps) => ({
 	corps,
 	status: 200
 });
-var refuser = (refus, status) => ({
+var refuser$1 = (refus, status) => ({
 	corps: { refus },
 	status
 });
 var JOUR = 864e5;
-var UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+var UUID$1 = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 var auHasard = () => [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(32))].map((x) => x.toString(16).padStart(2, "0")).join("");
 var Comptes = class {
 	sql;
@@ -626,7 +669,7 @@ var Comptes = class {
 		this.sql.exec("CREATE INDEX IF NOT EXISTS session_compte ON session (compte)");
 	}
 	modes() {
-		return ok({ google: this.clients()[0] ?? null });
+		return ok$1({ google: this.clients()[0] ?? null });
 	}
 	async traiter(action, recu) {
 		if (action === "google") return this.parGoogle(recu);
@@ -636,14 +679,14 @@ var Comptes = class {
 			"pseudo",
 			"quitter",
 			"supprimer"
-		].includes(action)) return refuser("inconnu", 404);
+		].includes(action)) return refuser$1("inconnu", 404);
 		const cle = await this.signer(`session:${String(recu.session ?? "")}`);
 		const compte = this.sql.exec("SELECT c.*, s.expire FROM session s JOIN compte c ON c.id = s.compte WHERE s.cle = ? AND s.expire > ?", cle, Date.now()).toArray()[0];
-		if (!compte) return refuser("session", 401);
+		if (!compte) return refuser$1("session", 401);
 		const id = String(compte.id);
 		if (action === "quitter") {
 			this.sql.exec("DELETE FROM session WHERE cle = ?", cle);
-			return ok({ fait: true });
+			return ok$1({ fait: true });
 		}
 		if (action === "supprimer") {
 			this.sql.exec("DELETE FROM score WHERE joueur = ?", compte.joueur);
@@ -651,7 +694,7 @@ var Comptes = class {
 			this.sql.exec("DELETE FROM identite WHERE compte = ?", id);
 			this.sql.exec("DELETE FROM pseudo WHERE compte = ?", id);
 			this.sql.exec("DELETE FROM compte WHERE id = ?", id);
-			return ok({ fait: true });
+			return ok$1({ fait: true });
 		}
 		if (action === "pseudo") return this.choisirPseudo(id, String(compte.joueur), recu.pseudo);
 		if (action === "lire") {
@@ -660,18 +703,20 @@ var Comptes = class {
 				this.sql.exec("UPDATE session SET expire = ? WHERE cle = ?", expire, cle);
 				this.sql.exec("UPDATE compte SET vu = ? WHERE id = ?", Date.now(), id);
 			}
-			return ok({
+			return ok$1({
 				version: compte.version,
 				envoi: compte.envoi,
 				sauvegarde: compte.sauvegarde ? JSON.parse(String(compte.sauvegarde)) : null,
 				pseudo: this.pseudoDe(id)
 			});
 		}
-		if (recu.version !== compte.version) return refuser("version", 409);
-		if (typeof recu.envoi !== "string" || !UUID.test(recu.envoi) || !recu.sauvegarde || typeof recu.sauvegarde !== "object") return refuser("illisible", 400);
+		if (recu.version !== compte.version) return refuser$1("version", 409);
+		if (typeof recu.envoi !== "string" || !UUID$1.test(recu.envoi) || !recu.sauvegarde || typeof recu.sauvegarde !== "object") return refuser$1("illisible", 400);
+		const articles = (s) => Number(s.articles) || 0;
+		if (compte.sauvegarde && articles(recu.sauvegarde) < articles(JSON.parse(String(compte.sauvegarde)))) return refuser$1("ancien", 409);
 		const version = Number(compte.version) + 1;
 		this.sql.exec("UPDATE compte SET sauvegarde = ?, version = ?, envoi = ?, vu = ? WHERE id = ?", JSON.stringify(recu.sauvegarde), version, recu.envoi, Date.now(), id);
-		return ok({ version });
+		return ok$1({ version });
 	}
 	/** Pseudo réservé au joueur de ce numéro de classement, ou vide. */
 	pseudoDuJoueur(joueur) {
@@ -688,27 +733,27 @@ var Comptes = class {
 	choisirPseudo(compte, joueur, voulu) {
 		const nom = nettoyerNom(typeof voulu === "string" ? voulu : "");
 		const refus = refusPseudo(nom);
-		if (refus) return refuser(refus, 422);
-		if (!nomAcceptable(nom)) return refuser("nom", 422);
+		if (refus) return refuser$1(refus, 422);
+		if (!nomAcceptable(nom)) return refuser$1("nom", 422);
 		const cle = clePseudo(nom);
-		if (this.sql.exec("SELECT 1 AS pris FROM pseudo WHERE cle = ? AND compte <> ?", cle, compte).toArray().length) return refuser("pris", 409);
+		if (this.sql.exec("SELECT 1 AS pris FROM pseudo WHERE cle = ? AND compte <> ?", cle, compte).toArray().length) return refuser$1("pris", 409);
 		this.sql.exec("INSERT INTO pseudo VALUES (?, ?, ?) ON CONFLICT (compte) DO UPDATE SET cle = excluded.cle, nom = excluded.nom", cle, compte, nom);
 		this.sql.exec("UPDATE score SET nom = ? WHERE joueur = ?", nom, joueur);
-		return ok({ pseudo: nom });
+		return ok$1({ pseudo: nom });
 	}
 	clients() {
 		return (this.env.GOOGLE_CLIENTS ?? "").split(",").map((c) => c.trim()).filter(Boolean);
 	}
 	async parGoogle({ jeton, joueur }) {
-		if (!this.clients().length) return refuser("indisponible", 503);
-		if (typeof jeton !== "string") return refuser("illisible", 400);
+		if (!this.clients().length) return refuser$1("indisponible", 503);
+		if (typeof jeton !== "string") return refuser$1("illisible", 400);
 		let google;
 		try {
 			google = await verifierGoogle(jeton, this.clients());
 		} catch {
-			return refuser("google", 502);
+			return refuser$1("google", 502);
 		}
-		if (!google) return refuser("google", 403);
+		if (!google) return refuser$1("google", 403);
 		return this.connecter("google", await this.signer(`google:${google}`), joueur);
 	}
 	/** Retrouve le compte de cette identité, ou le crée, puis ouvre une session. */
@@ -720,13 +765,13 @@ var Comptes = class {
 		const nouveau = !compte;
 		if (nouveau) {
 			compte = crypto.randomUUID();
-			const libre = typeof joueur === "string" && UUID.test(joueur) && !this.sql.exec("SELECT 1 AS pris FROM compte WHERE joueur = ?", joueur).toArray().length;
+			const libre = typeof joueur === "string" && UUID$1.test(joueur) && !this.sql.exec("SELECT 1 AS pris FROM compte WHERE joueur = ?", joueur).toArray().length;
 			this.sql.exec("INSERT INTO compte VALUES (?, ?, ?, ?, 0, '', '')", compte, libre ? joueur : crypto.randomUUID(), maintenant, maintenant);
 			this.sql.exec("INSERT INTO identite VALUES (?, ?, ?)", sorte, identite, compte);
 		}
 		this.sql.exec("DELETE FROM session WHERE expire < ?", maintenant);
 		this.sql.exec("INSERT INTO session VALUES (?, ?, ?)", cle, compte, maintenant + REGLES_COMPTE.joursSession * JOUR);
-		return ok({
+		return ok$1({
 			session,
 			compte,
 			joueur: this.sql.exec("SELECT joueur FROM compte WHERE id = ?", compte).toArray()[0].joueur,
@@ -931,6 +976,456 @@ function verifierCourse(niveau, recu, ecoule) {
 		meteo
 	};
 }
+// src/engine/mesures/mesures.ts
+var UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+var CLE = /^[a-z0-9:-]{1,48}$/;
+var VERSION = /^[\w.-]{1,40}$/;
+var FINS = [
+	"arrestation",
+	"accueil",
+	"fermeture"
+];
+var APPAREILS = [
+	"iphone",
+	"ipad",
+	"android",
+	"ordinateur"
+];
+var objet = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : null;
+var nombre = (v, max, min = 0) => typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(max, Math.max(min, v))) : min;
+var cle = (v) => typeof v === "string" && CLE.test(v) ? v : "";
+var version = (v) => typeof v === "string" && VERSION.test(v) ? v : "inconnue";
+var appareil = (v) => APPAREILS.find((a) => a === v) ?? "ordinateur";
+/** Texte écrit ailleurs : borné, sans caractères de commande (les retours à la ligne restent). */
+var texte = (v, max) => typeof v === "string" ? v.replace(/[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, " ").trim().slice(0, max) : "";
+function comptes(v, max = 20) {
+	const r = {};
+	for (const [c, n] of Object.entries(objet(v) ?? {}).slice(0, max)) if (cle(c) && nombre(n, 9999) > 0) r[c] = nombre(n, 9999);
+	return r;
+}
+function relireCourse(v) {
+	const o = objet(v);
+	if (!o || typeof o.id !== "string" || !UUID.test(o.id)) return null;
+	if (typeof o.niveau !== "string" || !Object.hasOwn(NIVEAUX_COURSE, o.niveau)) return null;
+	const fin = FINS.find((f) => f === o.fin);
+	if (!fin) return null;
+	return {
+		id: o.id,
+		version: version(o.version),
+		appareil: appareil(o.appareil),
+		numero: nombre(o.numero, 1e6, 1),
+		niveau: o.niveau,
+		ville: cle(o.ville),
+		meteo: cle(o.meteo),
+		personnage: cle(o.personnage),
+		metres: nombre(o.metres, 1e6),
+		score: nombre(o.score, 1e7),
+		secondes: nombre(o.secondes, 1e5),
+		confettis: nombre(o.confettis, 1e6),
+		etape: nombre(o.etape, 99),
+		fin,
+		cause: fin === "arrestation" ? cle(o.cause) : "",
+		chocs: comptes(o.chocs),
+		gestes: comptes(o.gestes),
+		ips: nombre(o.ips, 240),
+		avis: o.avis === -1 || o.avis === 0 || o.avis === 1 ? o.avis : null
+	};
+}
+function relireVisite(v) {
+	const o = objet(v);
+	if (!o || typeof o.id !== "string" || !UUID.test(o.id)) return null;
+	return {
+		id: o.id,
+		version: version(o.version),
+		appareil: appareil(o.appareil),
+		premiereDuJour: o.premiereDuJour === true,
+		depuis: nombre(o.depuis, 400, -1),
+		atteint: nombre(o.atteint, 3),
+		courses: nombre(o.courses, 999),
+		secondes: nombre(o.secondes, 86400),
+		chargementMs: nombre(o.chargementMs, 6e5)
+	};
+}
+var liste = (v, max) => Array.isArray(v) ? v.slice(0, max) : [];
+function relireEnvoi(v) {
+	const o = objet(v) ?? {};
+	return {
+		visite: relireVisite(o.visite),
+		courses: liste(o.courses, 10).map(relireCourse).filter((c) => c !== null),
+		erreurs: liste(o.erreurs, REGLES_MESURES.erreursParVisite).map((e) => ({
+			message: texte(objet(e)?.message, 300),
+			pile: texte(objet(e)?.pile, 1200),
+			ecran: cle(objet(e)?.ecran)
+		})).filter((e) => e.message),
+		faits: comptes(o.faits, 40)
+	};
+}
+function relireIdee(v) {
+	const o = objet(v);
+	if (!o || typeof o.id !== "string" || !UUID.test(o.id)) return null;
+	const t = texte(o.texte, REGLES_MESURES.longueurIdee);
+	if (t.length < 3) return null;
+	return {
+		id: o.id,
+		sorte: o.sorte === "bug" ? "bug" : "idee",
+		texte: t,
+		version: version(o.version),
+		appareil: appareil(o.appareil)
+	};
+}
+/** Valeur sous laquelle se trouve la part `p` des nombres ; 0 s'il n'y en a pas. */
+function centile(nombres, p) {
+	if (!nombres.length) return 0;
+	const t = [...nombres].sort((a, b) => a - b);
+	const i = (t.length - 1) * p;
+	const bas = Math.floor(i);
+	return Math.round(t[bas] + (t[Math.ceil(i)] - t[bas]) * (i - bas));
+}
+var mediane = (n) => centile(n, .5);
+var part = (n, total) => total ? n / total : 0;
+function jourPlus(jour, n) {
+	const d = /* @__PURE__ */ new Date(`${jour}T12:00:00Z`);
+	d.setUTCDate(d.getUTCDate() + n);
+	return d.toISOString().slice(0, 10);
+}
+function grouper(courses, de) {
+	const g = /* @__PURE__ */ new Map();
+	for (const c of courses) {
+		const l = g.get(de(c));
+		if (l) l.push(c);
+		else g.set(de(c), [c]);
+	}
+	return [...g].map(([k, l]) => resumerGroupe(k, l)).sort((a, b) => b.courses - a.courses);
+}
+function resumerGroupe(k, l) {
+	const scores = l.map((c) => c.score);
+	return {
+		cle: k,
+		courses: l.length,
+		metres: mediane(l.map((c) => c.metres)),
+		score: mediane(scores),
+		scoreQuart: centile(scores, .75),
+		scoreDixieme: centile(scores, .9),
+		courtes: part(l.filter(courte).length, l.length),
+		ips: mediane(l.filter((c) => c.ips > 0).map((c) => c.ips))
+	};
+}
+var courte = (c) => c.fin === "arrestation" && c.metres < REGLES_MESURES.courseCourte;
+var tranchesExperience = [
+	{
+		cle: "1",
+		max: 1
+	},
+	{
+		cle: "2-3",
+		max: 3
+	},
+	{
+		cle: "4-10",
+		max: 10
+	},
+	{
+		cle: "11+",
+		max: 1e400
+	}
+];
+/** `aujourdhui` et `nbJours` donnent la période ; les lignes hors période sont ignorées. */
+function resumer(toutesCourses, toutesVisites, faits, aujourdhui, nbJours) {
+	const premier = jourPlus(aujourdhui, 1 - nbJours);
+	const dedans = (l) => l.jour >= premier && l.jour <= aujourdhui;
+	const courses = toutesCourses.filter(dedans);
+	const visites = toutesVisites.filter(dedans);
+	const jours = Array.from({ length: nbJours }, (_, i) => ({
+		jour: jourPlus(premier, i),
+		joueurs: 0,
+		nouveaux: 0,
+		courses: 0
+	}));
+	const parJour = new Map(jours.map((j) => [j.jour, j]));
+	for (const c of courses) parJour.get(c.jour).courses++;
+	for (const v of visites) {
+		if (!v.premiereDuJour) continue;
+		parJour.get(v.jour).joueurs++;
+		if (v.depuis === 0) parJour.get(v.jour).nouveaux++;
+	}
+	/** Nouveaux joueurs dont le jour de retour est déjà passé en entier, et ceux qui sont revenus ce jour-là. */
+	const retour = (n) => {
+		let attendus = 0;
+		let revenus = 0;
+		for (const j of jours) if (jourPlus(j.jour, n) < aujourdhui) attendus += j.nouveaux;
+		for (const v of visites) if (v.premiereDuJour && v.depuis === n && v.jour < aujourdhui && jourPlus(v.jour, -n) >= premier) revenus++;
+		return attendus ? Math.min(1, revenus / attendus) : null;
+	};
+	const debutants = visites.filter((v) => v.depuis === 0 && v.premiereDuJour);
+	const arrestations = courses.filter((c) => c.fin === "arrestation");
+	const distances = new Array(REGLES_MESURES.tranches).fill(0);
+	for (const c of arrestations) distances[Math.min(distances.length - 1, Math.floor(c.metres / REGLES_MESURES.tranche))]++;
+	const fins = {
+		arrestation: 0,
+		accueil: 0,
+		fermeture: 0
+	};
+	const causes = {};
+	const chocs = {};
+	const gestes = {};
+	const avis = Object.fromEntries(Object.keys(NIVEAUX_COURSE).map((n) => [n, [
+		0,
+		0,
+		0
+	]]));
+	for (const c of courses) {
+		fins[c.fin]++;
+		if (c.cause) causes[c.cause] = (causes[c.cause] ?? 0) + 1;
+		for (const [k, n] of Object.entries(c.chocs)) chocs[k] = (chocs[k] ?? 0) + n;
+		for (const k of Object.keys(c.gestes)) gestes[k] = (gestes[k] ?? 0) + 1;
+		if (c.avis !== null) avis[c.niveau][c.avis + 1]++;
+	}
+	const actifs = visites.filter((v) => v.courses > 0);
+	const joursVecus = jours.filter((j) => j.joueurs > 0).length;
+	const r = {
+		jours,
+		courses: courses.length,
+		nouveaux: jours.reduce((s, j) => s + j.nouveaux, 0),
+		joueursParJour: joursVecus ? jours.reduce((s, j) => s + j.joueurs, 0) / joursVecus : 0,
+		coursesParVisite: actifs.length ? actifs.reduce((s, v) => s + v.courses, 0) / actifs.length : 0,
+		metres: mediane(courses.map((c) => c.metres)),
+		secondes: mediane(courses.map((c) => c.secondes)),
+		chargementMs: mediane(visites.filter((v) => v.chargementMs > 0).map((v) => v.chargementMs)),
+		retour1: retour(1),
+		retour7: retour(7),
+		entonnoir: [
+			debutants.length,
+			...[
+				1,
+				2,
+				3
+			].map((n) => debutants.filter((v) => v.atteint >= n).length),
+			debutants.filter((v) => v.courses >= 2).length
+		],
+		distances,
+		fins,
+		causes,
+		chocs,
+		gestes,
+		avis,
+		experience: tranchesExperience.map((t, i) => resumerGroupe(t.cle, courses.filter((c) => c.numero <= t.max && c.numero > (tranchesExperience[i - 1]?.max ?? 0)))),
+		niveaux: grouper(courses, (c) => c.niveau),
+		villes: grouper(courses, (c) => c.ville),
+		meteos: grouper(courses, (c) => c.meteo),
+		personnages: grouper(courses, (c) => c.personnage),
+		appareils: grouper(courses, (c) => c.appareil),
+		versions: grouper(courses, (c) => c.version).sort((a, b) => b.cle.localeCompare(a.cle)).slice(0, 6),
+		faits
+	};
+	return {
+		...r,
+		constats: constater(r, courses)
+	};
+}
+/** Ce que les chiffres disent, en clair. Rien n'est affirmé avant `minimum` cas. */
+function constater(r, courses) {
+	const g = REGLES_MESURES;
+	const c = [];
+	const pc = (x) => `${Math.round(x * 100)}\u00a0%`;
+	if (r.courses < g.minimum) return [{
+		ton: "info",
+		texte: `Encore trop peu de courses pour conclure (${r.courses} sur ${g.minimum}).`
+	}];
+	const premieres = r.experience[0];
+	if (premieres.courses >= g.minimum) {
+		if (premieres.courtes > g.partCourtesHaute) c.push({
+			ton: "attention",
+			texte: `Trop dur au début : ${pc(premieres.courtes)} des premières courses s’arrêtent avant ${g.courseCourte} m.`
+		});
+		else c.push({
+			ton: "bien",
+			texte: `Le début se passe bien : une première course va jusqu’à ${premieres.metres} m en général.`
+		});
+	}
+	for (const [niveau, [facile, bien, dur]] of Object.entries(r.avis)) {
+		const n = facile + bien + dur;
+		if (n < g.minimum) continue;
+		if (part(dur, n) > g.partAvisHaute) c.push({
+			ton: "attention",
+			texte: `${pc(part(dur, n))} des joueurs trouvent « ${niveau} » trop dur.`
+		});
+		if (part(facile, n) > g.partAvisHaute) c.push({
+			ton: "attention",
+			texte: `${pc(part(facile, n))} des joueurs trouvent « ${niveau} » trop facile.`
+		});
+	}
+	const [pire] = Object.entries(r.causes).sort((a, b) => b[1] - a[1]);
+	if (pire && r.fins.arrestation >= g.minimum && pire[1] / r.fins.arrestation > g.partCauseHaute) c.push({
+		ton: "attention",
+		texte: `Une seule cause domine : « ${nomCause(pire[0])} » finit ${pc(pire[1] / r.fins.arrestation)} des courses.`
+	});
+	const [, demandes, courus] = r.entonnoir;
+	if (demandes >= g.minimum && 1 - courus / demandes > g.partPerduesChargement) c.push({
+		ton: "attention",
+		texte: `${pc(1 - courus / demandes)} des nouveaux partent pendant le chargement.`
+	});
+	const mesurees = courses.filter((x) => x.ips > 0);
+	const lentes = mesurees.filter((x) => x.ips < g.ipsBasse).length;
+	if (mesurees.length >= g.minimum && lentes / mesurees.length > g.partLentesHaute) c.push({
+		ton: "attention",
+		texte: `Le jeu rame : ${pc(lentes / mesurees.length)} des courses sont sous ${g.ipsBasse} images par seconde.`
+	});
+	if (r.retour1 !== null && r.nouveaux >= g.minimum) c.push(r.retour1 < g.retourBas ? {
+		ton: "attention",
+		texte: `Peu de nouveaux joueurs reviennent le lendemain (${pc(r.retour1)}).`
+	} : {
+		ton: "bien",
+		texte: `${pc(r.retour1)} des nouveaux joueurs reviennent le lendemain.`
+	});
+	return c;
+}
+var CAUSES = {
+	agent: "Agent qui charge",
+	patrouille: "Patrouille",
+	cordon: "Cordon",
+	cache: "Agent caché derrière un véhicule",
+	grimpe: "Tiré en bas d’un fourgon",
+	barriere: "Barrière",
+	piano: "Piano",
+	remorque: "Remorque",
+	camion: "Camion",
+	travers: "Véhicule en travers",
+	separation: "File de barrières",
+	plots: "Plots",
+	trottoir: "Objet du trottoir"
+};
+var nomCause = (c) => CAUSES[c] ?? c;
+// src/serveur/mesures.ts
+var ok = (corps) => ({
+	corps,
+	status: 200
+});
+var refuser = (refus, status) => ({
+	corps: { refus },
+	status
+});
+var ETATS_IDEE = [
+	"nouvelle",
+	"retenue",
+	"faite",
+	"ecartee"
+];
+var JOURS = [
+	1,
+	7,
+	30,
+	90
+];
+var PARIS = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
+var jourParis = () => PARIS.format(Date.now());
+var CarnetMesures = class {
+	sql;
+	empreinteCle;
+	/** Écritures du jour ; recomptées à peu près au réveil de la base. */
+	jour = "";
+	ecritures = 0;
+	constructor(sql, empreinteCle) {
+		this.sql = sql;
+		this.empreinteCle = empreinteCle;
+		for (const t of [
+			"course (id TEXT PRIMARY KEY, jour TEXT NOT NULL, donnees TEXT NOT NULL)",
+			"visite (id TEXT PRIMARY KEY, jour TEXT NOT NULL, donnees TEXT NOT NULL)",
+			"fait (jour TEXT NOT NULL, quoi TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (jour, quoi))",
+			"erreur (cle TEXT PRIMARY KEY, message TEXT NOT NULL, pile TEXT NOT NULL, ecran TEXT NOT NULL, version TEXT NOT NULL, appareil TEXT NOT NULL, premiere TEXT NOT NULL, derniere TEXT NOT NULL, n INTEGER NOT NULL, reglee INTEGER NOT NULL)",
+			"idee (id TEXT PRIMARY KEY, jour TEXT NOT NULL, sorte TEXT NOT NULL, texte TEXT NOT NULL, version TEXT NOT NULL, appareil TEXT NOT NULL, etat TEXT NOT NULL)"
+		]) sql.exec(`CREATE TABLE IF NOT EXISTS ${t}`);
+		for (const t of [
+			"course",
+			"visite",
+			"idee"
+		]) sql.exec(`CREATE INDEX IF NOT EXISTS ${t}_jour ON ${t} (jour)`);
+	}
+	async traiter(action, recu) {
+		this.changerDeJour();
+		if (action === "") return this.noter(recu);
+		if (action === "idee") return this.garderIdee(recu);
+		if (action !== "tableau" && action !== "ranger") return refuser("inconnu", 404);
+		if (!this.empreinteCle || await empreinte(String(recu.cle ?? "")) !== this.empreinteCle) return refuser("cle", 403);
+		return action === "tableau" ? this.tableau(recu) : this.ranger(recu);
+	}
+	compter(sorte, jour) {
+		return Number(this.sql.exec(`SELECT COUNT(*) AS n FROM ${sorte} WHERE jour = ?`, jour).toArray()[0].n);
+	}
+	changerDeJour() {
+		const jour = jourParis();
+		if (jour === this.jour) return;
+		this.jour = jour;
+		this.ecritures = (this.compter("course", jour) + this.compter("visite", jour)) * 4;
+		const limite = jourPlus(jour, -REGLES_MESURES.conserver);
+		for (const t of [
+			"course",
+			"visite",
+			"fait",
+			"idee"
+		]) this.sql.exec(`DELETE FROM ${t} WHERE jour < ?`, limite);
+		this.sql.exec("DELETE FROM erreur WHERE derniere < ?", jourPlus(jour, -REGLES_MESURES.oublierErreur));
+	}
+	/** Réserve des écritures ; faux quand la part du jour est épuisée : on perd des mesures, jamais un score ni un compte. */
+	permis(n) {
+		if (this.ecritures + n > REGLES_MESURES.ecrituresParJour) return false;
+		this.ecritures += n;
+		return true;
+	}
+	noter(recu) {
+		const e = relireEnvoi(recu);
+		const { version = "inconnue", appareil = "ordinateur" } = e.visite ?? {};
+		const garder = (table, l) => {
+			const { id, ...donnees } = l;
+			if (this.permis(2)) this.sql.exec(`INSERT INTO ${table} VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET donnees = excluded.donnees`, id, this.jour, JSON.stringify(donnees));
+		};
+		if (e.visite) garder("visite", e.visite);
+		for (const c of e.courses) garder("course", c);
+		for (const [quoi, n] of Object.entries(e.faits)) if (this.permis(1)) this.sql.exec("INSERT INTO fait VALUES (?, ?, ?) ON CONFLICT (jour, quoi) DO UPDATE SET n = n + excluded.n", this.jour, quoi, n);
+		for (const b of e.erreurs) {
+			const cle = b.message.replace(/\d+/g, "#").slice(0, 160);
+			if (!(this.sql.exec("SELECT 1 AS vu FROM erreur WHERE cle = ?", cle).toArray().length > 0) && Number(this.sql.exec("SELECT COUNT(*) AS n FROM erreur").toArray()[0].n) >= REGLES_MESURES.erreursGardees) continue;
+			if (!this.permis(1)) continue;
+			this.sql.exec(`INSERT INTO erreur VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0) ON CONFLICT (cle) DO UPDATE SET n = n + 1, derniere = excluded.derniere, pile = excluded.pile, ecran = excluded.ecran,
+          appareil = excluded.appareil, reglee = CASE WHEN version = excluded.version THEN reglee ELSE 0 END, version = excluded.version`, cle, b.message, b.pile, b.ecran, version, appareil, this.jour, this.jour);
+		}
+		return ok({ fait: true });
+	}
+	garderIdee(recu) {
+		const i = relireIdee(recu);
+		if (!i) return refuser("illisible", 400);
+		if (this.compter("idee", this.jour) >= REGLES_MESURES.ideesParJour || !this.permis(2)) return refuser("plein", 429);
+		this.sql.exec("INSERT OR IGNORE INTO idee VALUES (?, ?, ?, ?, ?, ?, 'nouvelle')", i.id, this.jour, i.sorte, i.texte, i.version, i.appareil);
+		return ok({ fait: true });
+	}
+	tableau(recu) {
+		const jours = JOURS.find((j) => j === recu.jours) ?? 7;
+		const depuis = jourPlus(this.jour, 1 - jours);
+		const lire = (table) => this.sql.exec(`SELECT jour, donnees FROM ${table} WHERE jour >= ? ORDER BY jour DESC LIMIT ?`, depuis, REGLES_MESURES.lignesLues).toArray().map((l) => ({
+			...JSON.parse(String(l.donnees)),
+			jour: l.jour
+		}));
+		const faits = Object.fromEntries(this.sql.exec("SELECT quoi, SUM(n) AS n FROM fait WHERE jour >= ? GROUP BY quoi", depuis).toArray().map((l) => [String(l.quoi), Number(l.n)]));
+		const courses = lire("course");
+		const visites = lire("visite");
+		return ok({
+			resume: resumer(courses, visites, faits, this.jour, jours),
+			partiel: courses.length >= REGLES_MESURES.lignesLues || visites.length >= REGLES_MESURES.lignesLues || this.ecritures + 4 > REGLES_MESURES.ecrituresParJour,
+			erreurs: this.sql.exec("SELECT * FROM erreur ORDER BY reglee, derniere DESC, n DESC LIMIT 50").toArray(),
+			idees: this.sql.exec("SELECT * FROM idee ORDER BY etat <> 'nouvelle', jour DESC, rowid DESC LIMIT 200").toArray()
+		});
+	}
+	ranger({ quoi, id, etat }) {
+		if (typeof id !== "string") return refuser("illisible", 400);
+		if (quoi === "erreur") this.sql.exec("UPDATE erreur SET reglee = ? WHERE cle = ?", etat === "reglee" ? 1 : 0, id);
+		else if (quoi === "idee" && ETATS_IDEE.some((e) => e === etat)) this.sql.exec("UPDATE idee SET etat = ? WHERE id = ?", String(etat), id);
+		else return refuser("illisible", 400);
+		return ok({ fait: true });
+	}
+};
+async function empreinte(texte) {
+	const o = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texte));
+	return [...new Uint8Array(o)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
 // src/serveur/index.ts
 var ENTETES = {
 	"Access-Control-Allow-Origin": "*",
@@ -948,15 +1443,61 @@ var serveur_default = { async fetch(demande, env) {
 		status: 204,
 		headers: ENTETES
 	});
+	if (/^\/mesures(\/|$)/.test(new URL(demande.url).pathname)) return env.MESURES ? env.MESURES.get(env.MESURES.idFromName("toutes")).fetch(demande) : repondre({ refus: "indisponible" }, 503);
 	return env.CLASSEMENT.get(env.CLASSEMENT.idFromName("mondial")).fetch(demande);
 } };
 var hexa = (o) => [...new Uint8Array(o)].map((x) => x.toString(16).padStart(2, "0")).join("");
 var estSaison = (s) => typeof s === "number" && Number.isInteger(s) && s >= 1 && s <= REGLES_CLASSEMENT.saison;
+/** Compte les demandes de chaque adresse, en mémoire, le temps d'une minute. */
+var Limiteur = class {
+	max;
+	demandes = /* @__PURE__ */ new Map();
+	minute = 0;
+	constructor(max) {
+		this.max = max;
+	}
+	trop(demande) {
+		const adresse = demande.headers.get("CF-Connecting-IP") ?? "";
+		const minute = Math.floor(Date.now() / 6e4);
+		if (minute !== this.minute) {
+			this.minute = minute;
+			this.demandes.clear();
+		}
+		const n = (this.demandes.get(adresse) ?? 0) + 1;
+		this.demandes.set(adresse, n);
+		return n > this.max;
+	}
+};
+/** Corps d'une demande, ou null s'il est trop long ou n'est pas un objet. */
+async function lireCorps(demande, max) {
+	try {
+		const texte = await demande.text();
+		const recu = texte.length > max ? null : JSON.parse(texte);
+		return recu && typeof recu === "object" ? recu : null;
+	} catch {
+		return null;
+	}
+}
+/** Base des mesures anonymes : ni compte, ni score, ni adresse. */
+var Mesures = class {
+	carnet;
+	limiteur = new Limiteur(REGLES_MESURES.demandesParMinute);
+	constructor(etat, env = {}) {
+		this.carnet = new CarnetMesures(etat.storage.sql, env.TABLEAU_CLE ?? "");
+	}
+	async fetch(demande) {
+		if (this.limiteur.trop(demande)) return repondre({ refus: "attends" }, 429);
+		if (demande.method !== "POST") return repondre({ refus: "inconnu" }, 404);
+		const recu = await lireCorps(demande, REGLES_MESURES.tailleEnvoi);
+		if (!recu) return repondre({ refus: "illisible" }, 400);
+		const { corps, status } = await this.carnet.traiter(new URL(demande.url).pathname.replace(/^\/mesures\/?/, ""), recu);
+		return repondre(corps, status);
+	}
+};
 var Classement = class {
 	sql;
 	secret;
-	demandes = /* @__PURE__ */ new Map();
-	minute = 0;
+	limiteur = new Limiteur(REGLES_CLASSEMENT.demandesParMinute);
 	comptes;
 	constructor(etat, env = {}) {
 		this.sql = etat.storage.sql;
@@ -973,7 +1514,7 @@ var Classement = class {
 	async fetch(demande) {
 		const chemin = new URL(demande.url);
 		const compte = /^\/compte\/([a-z]+)$/.exec(chemin.pathname)?.[1];
-		if (this.trop(demande.headers.get("CF-Connecting-IP") ?? "")) return repondre({ refus: "attends" }, 429);
+		if (this.limiteur.trop(demande)) return repondre({ refus: "attends" }, 429);
 		if (demande.method === "GET" && chemin.pathname === "/classement") {
 			const saison = Number(chemin.searchParams.get("saison"));
 			if (!estSaison(saison)) return repondre({ refus: "saison" }, 400);
@@ -981,15 +1522,8 @@ var Classement = class {
 		}
 		if (demande.method === "GET" && compte === "modes") return repondre(this.comptes.modes().corps);
 		if (demande.method !== "POST") return repondre({ refus: "inconnu" }, 404);
-		let recu;
-		try {
-			const texte = await demande.text();
-			if (texte.length > (compte ? REGLES_COMPTE.tailleSauvegarde : TAILLE_MAX)) return repondre({ refus: "illisible" }, 400);
-			recu = JSON.parse(texte);
-			if (!recu || typeof recu !== "object") throw new Error();
-		} catch {
-			return repondre({ refus: "illisible" }, 400);
-		}
+		const recu = await lireCorps(demande, compte ? REGLES_COMPTE.tailleSauvegarde : TAILLE_MAX);
+		if (!recu) return repondre({ refus: "illisible" }, 400);
 		if (compte) {
 			const { corps, status } = await this.comptes.traiter(compte, recu);
 			return repondre(corps, status);
@@ -1051,15 +1585,5 @@ var Classement = class {
 		}, false, ["sign"]);
 		return hexa(await crypto.subtle.sign("HMAC", cle, octets.encode(texte)));
 	}
-	trop(adresse) {
-		const minute = Math.floor(Date.now() / 6e4);
-		if (minute !== this.minute) {
-			this.minute = minute;
-			this.demandes.clear();
-		}
-		const n = (this.demandes.get(adresse) ?? 0) + 1;
-		this.demandes.set(adresse, n);
-		return n > REGLES_CLASSEMENT.demandesParMinute;
-	}
 };
-export { Classement, serveur_default as default };
+export { Classement, Mesures, serveur_default as default };
