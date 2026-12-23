@@ -4,6 +4,7 @@
   "main": "serveur/index.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  "preview_urls": false,
   "durable_objects": { "bindings": [{ "name": "CLASSEMENT", "class_name": "Classement" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Classement"] }]
 }

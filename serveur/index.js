@@ -14,7 +14,7 @@ var REGLES_COURSE = {
 	vitesseDepart: 10,
 	vitesseMax: 25,
 	distanceVitesseMax: 2200,
-	/** Saut (passe les barrières) et glissade (passe sous les banderoles), en temps réel. */
+	/** Saut (passe les barrières) et glissade (passe sous les pianos et les remorques, renverse les plots), en temps réel. */
 	dureeSaut: .62,
 	hauteurSaut: 1.35,
 	/** Hauteur minimale au-dessus de la barrière pour la franchir. */
@@ -122,7 +122,8 @@ var REGLES_COURSE = {
 	/** Demi-largeur de chaque obstacle (couloirs). */
 	demiLargeurs: {
 		barriere: .5,
-		banderole: 2,
+		piano: .34,
+		remorque: 2,
 		cordon: .54,
 		camion: .6,
 		agent: .2,
@@ -139,6 +140,13 @@ var REGLES_COURSE = {
 	hauteurPlots: .45,
 	pasPlots: 9,
 	partTrebuchePlots: .6,
+	/** Glissade (22 décembre au soir) : le piano suspendu se balance de ±balancementPiano couloirs, un aller-retour en
+	* periodePiano secondes ; la remorque en travers fait longueurRemorque mètres dans le sens de la course. */
+	balancementPiano: .42,
+	periodePiano: 3.2,
+	longueurRemorque: 2.4,
+	/** Rue d'essai : pianos, remorques et plots dès le départ (option de test `?glissades`). */
+	essaiGlissades: false,
 	/** Hauteur (m) à avoir pour passer au-dessus d'une barrière : plus que dans les couloirs, pour ne pas la traverser à l'image. */
 	hauteurBarriereLibre: .8,
 	/** Agents touchés : en tombant, ils sont repoussés devant le héros et sur le côté, jamais traversés (22 décembre).
@@ -332,7 +340,7 @@ var REGLES_SCORES = {
 */
 var REGLES_CLASSEMENT = {
 	/** À augmenter quand les règles de la course changent assez pour que les scores ne se comparent plus : tableau neuf. */
-	saison: 1,
+	saison: 2,
 	/** Lignes montrées. */
 	taille: 5,
 	/** Lignes gardées par le serveur, par saison et par niveau. */
@@ -361,13 +369,13 @@ var deroule = [
 			decouvrir: [
 				"barriere",
 				"camion",
-				"banderole",
+				"piano",
 				"plots"
 			],
 			repeter: [
 				"barriere",
 				"camion",
-				"banderole"
+				"piano"
 			],
 			combiner: [
 				"barriere",
@@ -393,7 +401,7 @@ var deroule = [
 			],
 			combiner: [
 				"fourche",
-				"banderole",
+				"remorque",
 				"camion",
 				"patrouille"
 			],
@@ -412,6 +420,7 @@ var deroule = [
 			repeter: [
 				"plots",
 				"cache",
+				"remorque",
 				"agent"
 			],
 			combiner: [
@@ -420,7 +429,7 @@ var deroule = [
 				"fourche",
 				"barrage"
 			],
-			souffler: ["banderole"]
+			souffler: ["piano"]
 		}
 	},
 	{
@@ -445,7 +454,7 @@ var deroule = [
 				"barrage",
 				"patrouille"
 			],
-			souffler: ["banderole", "barriere"]
+			souffler: ["remorque", "barriere"]
 		}
 	},
 	{
@@ -459,6 +468,7 @@ var deroule = [
 			],
 			repeter: [
 				"patrouille",
+				"piano",
 				"cache",
 				"etau"
 			],
@@ -466,7 +476,7 @@ var deroule = [
 				"fourche",
 				"agent",
 				"barrage",
-				"banderole",
+				"remorque",
 				"patrouille",
 				"etau"
 			],
