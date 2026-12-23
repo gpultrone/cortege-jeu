@@ -27,6 +27,14 @@ var REGLES_COURSE = {
 	/** Le sablier se garde en réserve, se cumule jusqu'à sabliersMax et se déclenche quand le joueur veut (demande de Guigz,
 	* 22 décembre). Il est rare : le premier vers premierSablier mètres, puis un tous les ecartSablier mètres, plus un
 	* hasard d'au plus hasardSablier mètres. */
+	/** Trouvailles (demande de Guigz, 23 décembre) : un carton posé dans la rue cache un objet à porter. Le premier après
+	* premiereTrouvaille mètres au moins, puis un tous les ecartTrouvaille mètres, plus un hasard. Leur tirage est à part :
+	* il ne change ni les obstacles ni les bonus. */
+	premiereTrouvaille: 250,
+	ecartTrouvaille: 900,
+	hasardTrouvaille: 1e3,
+	/** Part des cartons posés sur un trottoir, à aller chercher. */
+	partTrouvailleTrottoir: .35,
 	sabliersMax: 5,
 	premierSablier: 200,
 	ecartSablier: 550,
@@ -186,7 +194,7 @@ var REGLES_COURSE = {
 	* toit, du saut et de la roulade, `hisser` : début et fin de la montée ; poursuivi, il monte de `saisie` à `prise`, jusqu'à `hauteurPrise`,
 	* il est au sol à `chute`, `reculPrise` mètres en arrière, et la scène finit à `tirer`. Hauteur et largeur du véhicule, recul
 	* au pied, portée du saut et de la roulade (m). `ouverture` : distance (m) où un barrage complet s'ouvre si
-	* le héros est poursuivi ; `sursis` : temps (s) pour grimper après avoir buté contre le véhicule, avant l'arrivée du chef. `chanceCache` : part des véhicules qui cachent un agent, à partir de `desCache` mètres. */
+	* le héros est poursuivi ; `sursis` : temps (s) pour grimper après avoir buté contre le véhicule, avant l'arrivée du chef. `chanceCache` : part des véhicules qui cachent un agent, à partir de `desCache` mètres ; `chancePiege` : celle des véhicules « cache » du parcours. */
 	grimpe: {
 		approche: 2.2,
 		anticipation: .22,
@@ -210,10 +218,35 @@ var REGLES_COURSE = {
 		ouverture: 45,
 		sursis: 1.5,
 		chanceCache: .3,
-		desCache: 640
+		chancePiege: .7,
+		desCache: 640,
+		/** Grand saut depuis le toit (23 décembre) : durée (s), élan en plus de la chute (m), distance où il retombe (m) ; à
+		* partir de `desRalenti` (part du saut) et pendant toute la roulade, le temps passe `ralenti` fois plus lentement. */
+		bond: {
+			duree: .75,
+			elan: 1,
+			portee: 5.2,
+			desRalenti: .7,
+			ralenti: .4
+		}
+	},
+	/** Pièces difficiles (pieces.ts) : `chance` par endroit risqué, `chanceFourgon` pour un fourgon sans piège, `chanceArc` d'en avoir une seconde dans l'arc du grand saut ; `chanceTrottoir` par rangée, dont `partObjet` d'objets (bulle, pancarte, prospectus) au lieu d'une pièce ; rayon et longueur de prise (couloirs, m) ; décalage sur le
+	* toit (couloirs) ; distance devant une patrouille (m). Leur valeur est dans REGLES_BOUTIQUE. */
+	pieces: {
+		chance: .5,
+		chanceFourgon: .25,
+		chanceArc: .5,
+		chanceTrottoir: .08,
+		partObjet: .4,
+		rayon: .36,
+		longueur: 1,
+		ecartToit: .6,
+		devantPatrouille: 6
 	},
 	/** Rue d'essai : véhicules, barrages complets et agents cachés dès le départ (option de test `?vehicules`). */
 	essaiVehicules: false,
+	/** Rue d'essai : patrouilles de un à quatre agents dès le départ (option de test `?barrages`). */
+	essaiBarrages: false,
 	/** Coup d'épaule : l'agent visé tombe quand il arrive à cette distance (m), au contact et non de loin. */
 	contactEpaule: 1.4,
 	/** Épaule lancée un peu trop tôt : elle compte encore pendant ce temps (s) si un agent arrive à portée. */
@@ -231,6 +264,24 @@ var REGLES_COURSE = {
 	porteePatrouille: 60,
 	distanceFixe: 17,
 	vitessePatrouille: .9,
+	/** Barrages d'agents (23 décembre) : part d'agents seuls ; au-delà de deux, `base` plus `parDifficulte` fois la difficulté, jusqu'à
+	* `max`. Demi-largeur d'un agent, écart entre voisins et écart minimal en courant (couloirs) ; décalage en profondeur (m).
+	* Caractère de chacun : temps de réaction (s), part de la vitesse commune, retard au départ et avance à l'arrêt (m). */
+	groupes: {
+		actif: true,
+		seul: .25,
+		base: .8,
+		parDifficulte: 2.2,
+		max: 4,
+		demi: .2,
+		pas: .68,
+		espaceMin: .5,
+		profondeur: 1.1,
+		reaction: [.1, .7],
+		allure: [.75, 1.25],
+		retard: 16,
+		avance: 7
+	},
 	/** Camion en travers : son centre, côté fermé (couloirs). */
 	placeCamion: .8,
 	longueurFourche: 24,
@@ -361,12 +412,22 @@ var REGLES_COMPTE = {
 	/** On reste connecté tant qu'on joue au moins une fois dans ce délai (jours). */
 	joursSession: 180,
 	/** Taille maximale d'une sauvegarde reçue (caractères). */
-	tailleSauvegarde: 2e4
+	tailleSauvegarde: 2e4,
+	/** Lettres et chiffres d'un pseudo, au moins ; au plus, la longueur d'un nom du tableau des scores. */
+	pseudoMin: 3
 };
 // src/engine/course/scores.ts
 /** Nom tel qu'il est gardé : sans caractères de contrôle ni espaces en trop, et court. */
 function nettoyerNom(nom) {
 	return [...nom.replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim()].slice(0, REGLES_SCORES.longueurNom).join("").trim();
+}
+// src/engine/compte/pseudo.ts
+/** Ce qui rend deux pseudos identiques : « Zoé 1 », « zoe1 » et « ZOE-1 » sont le même. */
+var clePseudo = (pseudo) => pseudo.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g, "");
+/** Lettres latines, chiffres et quelques signes : une lettre d'un autre alphabet pourrait imiter le pseudo d'un autre. */
+function refusPseudo(pseudo) {
+	if (!/^[\p{Script=Latin}0-9 ._'’-]*$/u.test(pseudo)) return "signes";
+	return clePseudo(pseudo).length < REGLES_COMPTE.pseudoMin ? "court" : null;
 }
 // src/serveur/google.ts
 var CLES = "https://www.googleapis.com/oauth2/v3/certs";
@@ -425,6 +486,116 @@ async function verifierGoogle(jeton, clients) {
 	if (typeof exp !== "number" || exp * 1e3 <= Date.now() || typeof sub !== "string" || !sub) return null;
 	return sub;
 }
+// src/serveur/noms.ts
+/** Refusés partout dans le nom, même collés à d'autres lettres. */
+var RACINES = [
+	"connard",
+	"conard",
+	"connasse",
+	"conasse",
+	"salope",
+	"salaud",
+	"salopard",
+	"encule",
+	"enculer",
+	"putain",
+	"niquer",
+	"niketa",
+	"niqueta",
+	"batard",
+	"pouffiasse",
+	"petasse",
+	"trouduc",
+	"filsdepute",
+	"fdp",
+	"branleur",
+	"couille",
+	"chatte",
+	"suceur",
+	"suceuse",
+	"merde",
+	"fuck",
+	"bitch",
+	"asshole",
+	"cunt",
+	"nigger",
+	"nigga",
+	"negro",
+	"negre",
+	"bougnoul",
+	"bicot",
+	"youpin",
+	"chinetoque",
+	"tarlouze",
+	"tapette",
+	"faggot",
+	"pedophile",
+	"gouine",
+	"hitler",
+	"heilh",
+	"siegheil",
+	"nazi",
+	"daesh",
+	"violeur",
+	"mongolien",
+	"porno",
+	"penis",
+	"whore"
+];
+/** Refusés seulement en mot entier : ils se cachent dans des noms ordinaires (Constance, Hercule, Pierre-Pdt…). */
+var MOTS = [
+	"con",
+	"conne",
+	"cons",
+	"cul",
+	"bite",
+	"bites",
+	"pute",
+	"putes",
+	"pd",
+	"pede",
+	"pedes",
+	"nique",
+	"ntm",
+	"tg",
+	"viol",
+	"ss",
+	"kkk",
+	"sexe",
+	"slut",
+	"dick",
+	"cock",
+	"fag",
+	"rape",
+	"zob",
+	"chier",
+	"raton",
+	"gogol"
+];
+var CHIFFRES = {
+	"0": "o",
+	"1": "i",
+	"3": "e",
+	"4": "a",
+	"5": "s",
+	"7": "t",
+	"8": "b",
+	"@": "a",
+	$: "s",
+	"!": "i",
+	"€": "e"
+};
+var simplifier = (nom) => nom.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[0134578@$!€]/g, (c) => CHIFFRES[c]);
+var sansDoubles = (t) => t.replace(/(.)\1+/g, "$1");
+var RACINES_COURTES = RACINES.map(sansDoubles);
+function nomAcceptable(nom) {
+	const simple = simplifier(nom);
+	const colle = simple.replace(/[^a-z]/g, "");
+	if (RACINES.some((r) => colle.includes(r)) || RACINES_COURTES.some((r) => sansDoubles(colle).includes(r))) return false;
+	const mots = simple.split(/[^a-z]+/).filter(Boolean);
+	const isolees = mots.every((m) => m.length === 1) ? [mots.join("")] : [];
+	return ![...mots, ...isolees].some((m) => MOTS.includes(m) || MOTS.includes(m.replace(/(.)\1{2,}/g, "$1")));
+}
 // src/serveur/comptes.ts
 var ok = (corps) => ({
 	corps,
@@ -448,6 +619,7 @@ var Comptes = class {
 		for (const table of [
 			"compte (id TEXT PRIMARY KEY, joueur TEXT NOT NULL, cree INTEGER NOT NULL, vu INTEGER NOT NULL, version INTEGER NOT NULL, envoi TEXT NOT NULL, sauvegarde TEXT NOT NULL)",
 			"identite (sorte TEXT NOT NULL, cle TEXT NOT NULL, compte TEXT NOT NULL, PRIMARY KEY (sorte, cle))",
+			"pseudo (cle TEXT PRIMARY KEY, compte TEXT NOT NULL UNIQUE, nom TEXT NOT NULL)",
 			"session (cle TEXT PRIMARY KEY, compte TEXT NOT NULL, expire INTEGER NOT NULL)"
 		]) this.sql.exec(`CREATE TABLE IF NOT EXISTS ${table}`);
 		this.sql.exec("CREATE INDEX IF NOT EXISTS identite_compte ON identite (compte)");
@@ -461,6 +633,7 @@ var Comptes = class {
 		if (![
 			"lire",
 			"sauver",
+			"pseudo",
 			"quitter",
 			"supprimer"
 		].includes(action)) return refuser("inconnu", 404);
@@ -476,9 +649,11 @@ var Comptes = class {
 			this.sql.exec("DELETE FROM score WHERE joueur = ?", compte.joueur);
 			this.sql.exec("DELETE FROM session WHERE compte = ?", id);
 			this.sql.exec("DELETE FROM identite WHERE compte = ?", id);
+			this.sql.exec("DELETE FROM pseudo WHERE compte = ?", id);
 			this.sql.exec("DELETE FROM compte WHERE id = ?", id);
 			return ok({ fait: true });
 		}
+		if (action === "pseudo") return this.choisirPseudo(id, String(compte.joueur), recu.pseudo);
 		if (action === "lire") {
 			const expire = Date.now() + REGLES_COMPTE.joursSession * JOUR;
 			if (expire - Number(compte.expire) > JOUR) {
@@ -488,7 +663,8 @@ var Comptes = class {
 			return ok({
 				version: compte.version,
 				envoi: compte.envoi,
-				sauvegarde: compte.sauvegarde ? JSON.parse(String(compte.sauvegarde)) : null
+				sauvegarde: compte.sauvegarde ? JSON.parse(String(compte.sauvegarde)) : null,
+				pseudo: this.pseudoDe(id)
 			});
 		}
 		if (recu.version !== compte.version) return refuser("version", 409);
@@ -496,6 +672,29 @@ var Comptes = class {
 		const version = Number(compte.version) + 1;
 		this.sql.exec("UPDATE compte SET sauvegarde = ?, version = ?, envoi = ?, vu = ? WHERE id = ?", JSON.stringify(recu.sauvegarde), version, recu.envoi, Date.now(), id);
 		return ok({ version });
+	}
+	/** Pseudo réservé au joueur de ce numéro de classement, ou vide. */
+	pseudoDuJoueur(joueur) {
+		return String(this.sql.exec("SELECT p.nom FROM pseudo p JOIN compte c ON c.id = p.compte WHERE c.joueur = ?", joueur).toArray()[0]?.nom ?? "");
+	}
+	/** Ce nom est-il le pseudo d'un compte ? */
+	pseudoPris(nom) {
+		return this.sql.exec("SELECT 1 AS pris FROM pseudo WHERE cle = ?", clePseudo(nom)).toArray().length > 0;
+	}
+	pseudoDe(compte) {
+		return String(this.sql.exec("SELECT nom FROM pseudo WHERE compte = ?", compte).toArray()[0]?.nom ?? "");
+	}
+	/** Réserve le pseudo, et libère l'ancien. Aucune attente ici : deux joueurs ne peuvent pas obtenir le même. */
+	choisirPseudo(compte, joueur, voulu) {
+		const nom = nettoyerNom(typeof voulu === "string" ? voulu : "");
+		const refus = refusPseudo(nom);
+		if (refus) return refuser(refus, 422);
+		if (!nomAcceptable(nom)) return refuser("nom", 422);
+		const cle = clePseudo(nom);
+		if (this.sql.exec("SELECT 1 AS pris FROM pseudo WHERE cle = ? AND compte <> ?", cle, compte).toArray().length) return refuser("pris", 409);
+		this.sql.exec("INSERT INTO pseudo VALUES (?, ?, ?) ON CONFLICT (compte) DO UPDATE SET cle = excluded.cle, nom = excluded.nom", cle, compte, nom);
+		this.sql.exec("UPDATE score SET nom = ? WHERE joueur = ?", nom, joueur);
+		return ok({ pseudo: nom });
 	}
 	clients() {
 		return (this.env.GOOGLE_CLIENTS ?? "").split(",").map((c) => c.trim()).filter(Boolean);
@@ -531,6 +730,7 @@ var Comptes = class {
 			session,
 			compte,
 			joueur: this.sql.exec("SELECT joueur FROM compte WHERE id = ?", compte).toArray()[0].joueur,
+			pseudo: this.pseudoDe(compte),
 			nouveau
 		});
 	}
@@ -731,116 +931,6 @@ function verifierCourse(niveau, recu, ecoule) {
 		meteo
 	};
 }
-// src/serveur/noms.ts
-/** Refusés partout dans le nom, même collés à d'autres lettres. */
-var RACINES = [
-	"connard",
-	"conard",
-	"connasse",
-	"conasse",
-	"salope",
-	"salaud",
-	"salopard",
-	"encule",
-	"enculer",
-	"putain",
-	"niquer",
-	"niketa",
-	"niqueta",
-	"batard",
-	"pouffiasse",
-	"petasse",
-	"trouduc",
-	"filsdepute",
-	"fdp",
-	"branleur",
-	"couille",
-	"chatte",
-	"suceur",
-	"suceuse",
-	"merde",
-	"fuck",
-	"bitch",
-	"asshole",
-	"cunt",
-	"nigger",
-	"nigga",
-	"negro",
-	"negre",
-	"bougnoul",
-	"bicot",
-	"youpin",
-	"chinetoque",
-	"tarlouze",
-	"tapette",
-	"faggot",
-	"pedophile",
-	"gouine",
-	"hitler",
-	"heilh",
-	"siegheil",
-	"nazi",
-	"daesh",
-	"violeur",
-	"mongolien",
-	"porno",
-	"penis",
-	"whore"
-];
-/** Refusés seulement en mot entier : ils se cachent dans des noms ordinaires (Constance, Hercule, Pierre-Pdt…). */
-var MOTS = [
-	"con",
-	"conne",
-	"cons",
-	"cul",
-	"bite",
-	"bites",
-	"pute",
-	"putes",
-	"pd",
-	"pede",
-	"pedes",
-	"nique",
-	"ntm",
-	"tg",
-	"viol",
-	"ss",
-	"kkk",
-	"sexe",
-	"slut",
-	"dick",
-	"cock",
-	"fag",
-	"rape",
-	"zob",
-	"chier",
-	"raton",
-	"gogol"
-];
-var CHIFFRES = {
-	"0": "o",
-	"1": "i",
-	"3": "e",
-	"4": "a",
-	"5": "s",
-	"7": "t",
-	"8": "b",
-	"@": "a",
-	$: "s",
-	"!": "i",
-	"€": "e"
-};
-var simplifier = (nom) => nom.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[0134578@$!€]/g, (c) => CHIFFRES[c]);
-var sansDoubles = (t) => t.replace(/(.)\1+/g, "$1");
-var RACINES_COURTES = RACINES.map(sansDoubles);
-function nomAcceptable(nom) {
-	const simple = simplifier(nom);
-	const colle = simple.replace(/[^a-z]/g, "");
-	if (RACINES.some((r) => colle.includes(r)) || RACINES_COURTES.some((r) => sansDoubles(colle).includes(r))) return false;
-	const mots = simple.split(/[^a-z]+/).filter(Boolean);
-	const isolees = mots.every((m) => m.length === 1) ? [mots.join("")] : [];
-	return ![...mots, ...isolees].some((m) => MOTS.includes(m) || MOTS.includes(m.replace(/(.)\1{2,}/g, "$1")));
-}
 // src/serveur/index.ts
 var ENTETES = {
 	"Access-Control-Allow-Origin": "*",
@@ -931,8 +1021,10 @@ var Classement = class {
 		if (typeof recu.joueur !== "string" || !/^[0-9a-f-]{36}$/.test(recu.joueur)) return repondre({ refus: "illisible" }, 400);
 		const c = verifierCourse(niveau, recu, (Date.now() - debut) / 1e3);
 		if (!c) return repondre({ refus: "score" }, 422);
-		const nom = nettoyerNom(String(recu.nom ?? ""));
+		const pseudo = this.comptes.pseudoDuJoueur(recu.joueur);
+		const nom = pseudo || nettoyerNom(String(recu.nom ?? ""));
 		if (!nom || !nomAcceptable(nom)) return repondre({ refus: "nom" }, 422);
+		if (!pseudo && this.comptes.pseudoPris(nom)) return repondre({ refus: "pris" }, 409);
 		if (this.sql.exec("SELECT 1 AS vu FROM score WHERE course = ?", course).toArray().length) return repondre({ refus: "deja" }, 409);
 		this.sql.exec(`INSERT INTO score (saison, niveau, joueur, nom, score, metres, meteo, date, course) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (saison, niveau, joueur) DO UPDATE SET nom = excluded.nom, score = excluded.score, metres = excluded.metres,
