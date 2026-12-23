@@ -21,7 +21,12 @@
       <p>Mise à jour : 23 décembre 2026. « Pas Content ! » (anciennement « Cortège ») est un jeu en cours de développement.</p>
 
       <h2>Sans compte</h2>
-      <p>Ta progression reste sur ton appareil. Si tu publies un score au classement mondial, nous enregistrons le nom que tu as choisi, le score, la distance, la météo de la course, la date et un numéro d’appareil tiré au hasard. Le nom et le score sont visibles par tous.</p>
+      <p>Ta progression reste sur ton appareil, sauf tes records : voir « Classement mondial ».</p>
+
+      <h2>Classement mondial</h2>
+      <p>À la fin d’une course, si tu bats ton record, il part tout seul au classement mondial. Nous enregistrons ton nom, le score, la distance, la météo de la course, la date et un numéro d’appareil tiré au hasard. Le nom est ton pseudo si tu as un compte, sinon celui que tu écris dans le jeu, ou « Invité » suivi d’un numéro. Le nom, le score, la distance et la météo sont visibles par tous : n’écris pas ton nom de famille.</p>
+      <p>Nous gardons les 100 meilleurs joueurs de chaque niveau, jusqu’à la remise à zéro du classement. Tu peux refuser ; les scores déjà envoyés restent, et nous les effaçons si tu le demandes.</p>
+      <p><button type="button" id="classement" aria-describedby="etat-classement">Ne plus envoyer mes scores</button> <span id="etat-classement" role="status"></span></p>
 
       <h2>Avec un compte Google</h2>
       <p>Google nous confirme qui tu es et peut nous transmettre ton nom, ton adresse e-mail et ta photo. Nous ne les enregistrons pas. Nous gardons seulement :</p>
@@ -58,27 +63,31 @@
       <p>Demande l’accord d’un parent avant de créer un compte. Tu peux jouer sans.</p>
     </main>
     <script>
-      // Même clé que src/ui/mesures.ts.
-      const cle = 'cortege.mesures.non';
-      const bouton = document.getElementById('mesures');
-      const montrer = () => {
-        const non = localStorage.getItem(cle) === '1';
-        bouton.textContent = non ? 'Accepter à nouveau ces mesures' : 'Refuser ces mesures';
-        document.getElementById('etat-mesures').textContent = non ? 'Refusées sur cet appareil : plus rien ne part.' : 'Actives sur cet appareil.';
-      };
-      bouton.addEventListener('click', () => {
-        if (localStorage.getItem(cle) === '1') localStorage.removeItem(cle);
-        else {
-          localStorage.setItem(cle, '1');
-          localStorage.removeItem('cortege.mesures');
+      /** Un bouton qui refuse ou accepte un envoi sur cet appareil. */
+      function choix(id, cle, refuser, accepter, etatRefus, aussi = []) {
+        const bouton = document.getElementById(id);
+        const montrer = () => {
+          const non = localStorage.getItem(cle) === '1';
+          bouton.textContent = non ? accepter : refuser;
+          document.getElementById('etat-' + id).textContent = non ? etatRefus : 'Envoi actif sur cet appareil.';
+        };
+        bouton.addEventListener('click', () => {
+          if (localStorage.getItem(cle) === '1') localStorage.removeItem(cle);
+          else {
+            localStorage.setItem(cle, '1');
+            aussi.forEach((c) => localStorage.removeItem(c));
+          }
+          montrer();
+        });
+        try {
+          montrer();
+        } catch {
+          bouton.hidden = true;
         }
-        montrer();
-      });
-      try {
-        montrer();
-      } catch {
-        bouton.hidden = true;
       }
+      // Mêmes clés que src/ui/mesures.ts et src/ui/course/classement.ts.
+      choix('mesures', 'cortege.mesures.non', 'Refuser ces mesures', 'Accepter à nouveau ces mesures', 'Refusées sur cet appareil : plus rien ne part.', ['cortege.mesures']);
+      choix('classement', 'cortege.classement.non', 'Ne plus envoyer mes scores', 'Envoyer à nouveau mes scores', 'Plus aucun score ne part de cet appareil.');
     </script>
   </body>
 </html>
