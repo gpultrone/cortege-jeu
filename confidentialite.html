@@ -11,6 +11,7 @@
       h1 { font-size: 1.8rem; line-height: 1.2; }
       h2 { margin: 1.8rem 0 .4rem; font-size: 1.2rem; }
       a { color: #8f2f20; }
+      button { min-height: 44px; padding: 0 16px; border: 2px solid #3A2C26; border-radius: 12px; background: #FFF8EC; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
     </style>
   </head>
   <body>
@@ -32,6 +33,19 @@
       </ul>
       <p>Ces données servent uniquement à retrouver ta partie sur tes appareils. Elles ne sont ni vendues, ni partagées, ni utilisées pour de la publicité.</p>
 
+      <h2>Mesures anonymes du jeu</h2>
+      <p>Pour savoir si le jeu est trop dur, trop facile ou s’il bugue, il nous envoie quelques chiffres :</p>
+      <ul>
+        <li>sur chaque course : distance, score, durée, ville, météo, difficulté, personnage, obstacles touchés, gestes utilisés, fluidité, ta réponse si tu nous dis comment c’était, et si c’est ta 1re, ta 2e ou ta 10e course ;</li>
+        <li>sur chaque visite : jusqu’où tu es allé, le temps de chargement, le nombre de jours depuis ta première visite, le type d’appareil (iPhone, iPad, Android ou ordinateur) ;</li>
+        <li>sur la boutique et les bugs : combien de fois un onglet est ouvert ou un objet acheté, et le message technique des pannes.</li>
+      </ul>
+      <p>Ni ton nom, ni ton pseudo, ni ton compte, ni ton adresse réseau n’y figurent, et ces chiffres sont rangés à part : nous ne pouvons pas savoir qu’il s’agit de toi. Ton appareil garde un petit repère (dates de première et dernière visite, nombre de courses) pendant 13 mois au plus. Les chiffres sont effacés après 13 mois. Ils ne servent qu’à améliorer ce jeu.</p>
+      <p><button type="button" id="mesures" aria-describedby="etat-mesures">Refuser ces mesures</button> <span id="etat-mesures" role="status"></span></p>
+
+      <h2>Boîte à idées</h2>
+      <p>Si tu nous écris une idée ou un bug, nous gardons ton message, la date, la version du jeu et le type d’appareil, pendant 13 mois au plus. Le message est anonyme : n’y mets ni ton nom, ni ton adresse.</p>
+
       <h2>Où, et combien de temps</h2>
       <p>Les données sont hébergées par Cloudflare. Ton adresse réseau sert, le temps d’une minute, à limiter les abus ; notre serveur de jeu ne l’enregistre pas. Le jeu est hébergé par GitHub et charge ses polices depuis Google : ces services voient ton adresse réseau, selon leurs propres règles.</p>
       <p>Un compte est gardé jusqu’à ce que tu le supprimes.</p>
@@ -43,5 +57,28 @@
       <h2>Moins de 15 ans</h2>
       <p>Demande l’accord d’un parent avant de créer un compte. Tu peux jouer sans.</p>
     </main>
+    <script>
+      // Même clé que src/ui/mesures.ts.
+      const cle = 'cortege.mesures.non';
+      const bouton = document.getElementById('mesures');
+      const montrer = () => {
+        const non = localStorage.getItem(cle) === '1';
+        bouton.textContent = non ? 'Accepter à nouveau ces mesures' : 'Refuser ces mesures';
+        document.getElementById('etat-mesures').textContent = non ? 'Refusées sur cet appareil : plus rien ne part.' : 'Actives sur cet appareil.';
+      };
+      bouton.addEventListener('click', () => {
+        if (localStorage.getItem(cle) === '1') localStorage.removeItem(cle);
+        else {
+          localStorage.setItem(cle, '1');
+          localStorage.removeItem('cortege.mesures');
+        }
+        montrer();
+      });
+      try {
+        montrer();
+      } catch {
+        bouton.hidden = true;
+      }
+    </script>
   </body>
 </html>
