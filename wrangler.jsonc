@@ -6,7 +6,7 @@
   "workers_dev": true,
   "preview_urls": false,
   // Connexion Google du jeu (cortege, conception §23.19) : numéro d'application, public par nature.
-  "vars": { "GOOGLE_CLIENTS": "410632539681-29gdgmqtjo2funv0gb2saajilirvrlvv.apps.googleusercontent.com" },
-  "durable_objects": { "bindings": [{ "name": "CLASSEMENT", "class_name": "Classement" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Classement"] }]
+  "vars": { "GOOGLE_CLIENTS": "410632539681-29gdgmqtjo2funv0gb2saajilirvrlvv.apps.googleusercontent.com", /* Empreinte SHA-256 de la clé du tableau de bord (cortege, conception §23.27) : elle ne permet pas de retrouver la clé. */ "TABLEAU_CLE": "18339e846f05177554bc15e3575f1871888857331fab854e0066957ff173e00f" },
+  "durable_objects": { "bindings": [{ "name": "CLASSEMENT", "class_name": "Classement" }, { "name": "MESURES", "class_name": "Mesures" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Classement"] }, { "tag": "v2", "new_sqlite_classes": ["Mesures"] }]
 }
