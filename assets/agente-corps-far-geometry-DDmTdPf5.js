@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/agente-corps-far-geometry-b553877b610d.modele`;export{e as default};

@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/agente-corps-shadow-geometry-522bf37c58ec.modele`;export{e as default};

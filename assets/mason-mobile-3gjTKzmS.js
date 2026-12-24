@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/mason-mobile-09a4452aab86.modele`;export{e as default};
