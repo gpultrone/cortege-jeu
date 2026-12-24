@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/agente-corps-mobile-70984e5a7284.modele`;export{e as default};
