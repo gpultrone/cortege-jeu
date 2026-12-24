@@ -1531,8 +1531,13 @@ var Modeles = class {
 	rangement;
 	limiteur = new Limiteur(REGLES_MODELES.demandesParMinute);
 	constructor(etat, _env = {}, attendus = {
-		"agente-corps-mobile-70984e5a7284.modele": "086213f2f4df01789d2ceaaee016960a77ef8227286eb9b3396ab79ac5d83296",
-		"gestes-mobile-f9cf3ec55cca.modele": "96655a834a4330e174a78f3838bd795bb46b5b37fc74801cbe0f73d5c47cf98a"
+		"agente-corps-far-geometry-b553877b610d.modele": "2c94438db37090d889c8e1be8618f70020b6d9d781044124984c3de2fc5d676f",
+		"agente-corps-mobile-0ae85f434f36.modele": "4091739c9a5a263a06b5c8c4fd38b2c0784b3eac7e81946a16db1c9787258ddb",
+		"agente-corps-shadow-geometry-522bf37c58ec.modele": "9249e7c2622d8772d1cdc3c261ead55ef66e8aad2f5834cf702e3172d3f32113",
+		"gestes-mobile-145018f57c92.modele": "a48398a23e49b77e6c2c7b796f13263dcbab6367cff7ac2a87084945abefad48",
+		"mason-far-geometry-724776f1da89.modele": "7fb11ef4b6fe1e59a8527d1cb87c96c1c6163e81ba148cfe211f0dfdc50334f4",
+		"mason-mobile-09a4452aab86.modele": "6d12975ad72da325e7ccf1139dbe6eb00d20e3f9094bafb32be305ce09167018",
+		"mason-shadow-geometry-55e4a4f196db.modele": "33e01610df4769865b31ebb699f14b017ac3f798158aa15cf18435e2d35320bd"
 	}) {
 		this.rangement = new RangementModeles(etat.storage.sql, attendus);
 	}
