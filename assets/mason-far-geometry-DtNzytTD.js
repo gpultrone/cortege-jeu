@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/mason-far-geometry-724776f1da89.modele`;export{e as default};
