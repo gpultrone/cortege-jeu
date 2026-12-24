@@ -417,6 +417,15 @@ var REGLES_COMPTE = {
 	/** Lettres et chiffres d'un pseudo, au moins ; au plus, la longueur d'un nom du tableau des scores. */
 	pseudoMin: 3
 };
+/** Modèles 3D sous licence, servis par le serveur du classement (conception §23.35). */
+var REGLES_MODELES = {
+	/** Taille d'une ligne de la base (octets) ; la limite de Cloudflare est de quelques mégaoctets. */
+	morceau: 1e6,
+	/** Taille maximale d'un fichier envoyé (octets). */
+	tailleMax: 2e7,
+	/** Demandes par minute et par adresse. */
+	demandesParMinute: 60
+};
 /** Mesure anonyme des parties, bugs et idées des joueurs (demande de Guigz, 23 décembre, §23.27). */
 var REGLES_MESURES = {
 	/** Durée de conservation des mesures et des idées, et du repère gardé sur l'appareil (jours) : 13 mois. */
@@ -1426,6 +1435,28 @@ async function empreinte(texte) {
 	const o = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texte));
 	return [...new Uint8Array(o)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
+// src/serveur/modeles.ts
+var RangementModeles = class {
+	sql;
+	attendus;
+	constructor(sql, attendus) {
+		this.sql = sql;
+		this.attendus = attendus;
+		sql.exec("CREATE TABLE IF NOT EXISTS morceau (nom TEXT NOT NULL, rang INTEGER NOT NULL, octets BLOB NOT NULL, PRIMARY KEY (nom, rang))");
+	}
+	/** Un ancien modèle reste servi : une page ouverte avant la mise à jour peut encore le demander. */
+	lire(nom) {
+		const morceaux = this.sql.exec("SELECT octets FROM morceau WHERE nom = ? ORDER BY rang", nom).toArray();
+		return morceaux.length ? new Blob(morceaux.map((m) => m.octets)) : null;
+	}
+	async ranger(nom, fichier) {
+		if (!Object.hasOwn(this.attendus, nom)) return false;
+		if ([...new Uint8Array(await crypto.subtle.digest("SHA-256", fichier))].map((x) => x.toString(16).padStart(2, "0")).join("") !== this.attendus[nom]) return false;
+		this.sql.exec("DELETE FROM morceau WHERE nom = ?", nom);
+		for (let rang = 0; rang * REGLES_MODELES.morceau < fichier.byteLength; rang++) this.sql.exec("INSERT INTO morceau VALUES (?, ?, ?)", nom, rang, fichier.slice(rang * REGLES_MODELES.morceau, (rang + 1) * REGLES_MODELES.morceau));
+		return true;
+	}
+};
 // src/serveur/index.ts
 var ENTETES = {
 	"Access-Control-Allow-Origin": "*",
@@ -1444,6 +1475,7 @@ var serveur_default = { async fetch(demande, env) {
 		headers: ENTETES
 	});
 	if (/^\/mesures(\/|$)/.test(new URL(demande.url).pathname)) return env.MESURES ? env.MESURES.get(env.MESURES.idFromName("toutes")).fetch(demande) : repondre({ refus: "indisponible" }, 503);
+	if (new URL(demande.url).pathname.startsWith("/modeles/")) return env.MODELES ? env.MODELES.get(env.MODELES.idFromName("tous")).fetch(demande) : repondre({ refus: "indisponible" }, 503);
 	return env.CLASSEMENT.get(env.CLASSEMENT.idFromName("mondial")).fetch(demande);
 } };
 var hexa = (o) => [...new Uint8Array(o)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -1492,6 +1524,35 @@ var Mesures = class {
 		if (!recu) return repondre({ refus: "illisible" }, 400);
 		const { corps, status } = await this.carnet.traiter(new URL(demande.url).pathname.replace(/^\/mesures\/?/, ""), recu);
 		return repondre(corps, status);
+	}
+};
+/** Base des modèles scellés. La liste des fichiers attendus est écrite à la compilation (vite.serveur.config.ts). */
+var Modeles = class {
+	rangement;
+	limiteur = new Limiteur(REGLES_MODELES.demandesParMinute);
+	constructor(etat, _env = {}, attendus = {
+		"agente-corps-mobile-70984e5a7284.modele": "086213f2f4df01789d2ceaaee016960a77ef8227286eb9b3396ab79ac5d83296",
+		"gestes-mobile-f9cf3ec55cca.modele": "96655a834a4330e174a78f3838bd795bb46b5b37fc74801cbe0f73d5c47cf98a"
+	}) {
+		this.rangement = new RangementModeles(etat.storage.sql, attendus);
+	}
+	async fetch(demande) {
+		if (this.limiteur.trop(demande)) return repondre({ refus: "attends" }, 429);
+		const nom = /^\/modeles\/([a-z0-9-]+\.modele)$/.exec(new URL(demande.url).pathname)?.[1];
+		if (!nom) return repondre({ refus: "inconnu" }, 404);
+		if (demande.method === "GET") {
+			const fichier = this.rangement.lire(nom);
+			if (!fichier) return repondre({ refus: "inconnu" }, 404);
+			return new Response(fichier, { headers: {
+				...ENTETES,
+				"Content-Type": "application/octet-stream",
+				"Cache-Control": "public, max-age=31536000, immutable",
+				"X-Robots-Tag": "noindex"
+			} });
+		}
+		if (demande.method !== "PUT") return repondre({ refus: "inconnu" }, 404);
+		if (!(Number(demande.headers.get("Content-Length") ?? NaN) <= REGLES_MODELES.tailleMax)) return repondre({ refus: "taille" }, 413);
+		return await this.rangement.ranger(nom, await demande.arrayBuffer()) ? repondre({ fait: true }) : repondre({ refus: "inattendu" }, 403);
 	}
 };
 var Classement = class {
@@ -1597,4 +1658,4 @@ var Classement = class {
 		return hexa(await crypto.subtle.sign("HMAC", cle, octets.encode(texte)));
 	}
 };
-export { Classement, Mesures, serveur_default as default };
+export { Classement, Mesures, Modeles, serveur_default as default };
