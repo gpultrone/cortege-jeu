@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/gestes-mobile-ad442c54d72d.modele`;export{e as default};

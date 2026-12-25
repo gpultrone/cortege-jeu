@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/maya-mobile-01f405a62aa3.modele`;export{e as default};
