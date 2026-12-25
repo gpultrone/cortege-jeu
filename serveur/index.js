@@ -1534,10 +1534,12 @@ var Modeles = class {
 		"agente-corps-far-geometry-b553877b610d.modele": "2c94438db37090d889c8e1be8618f70020b6d9d781044124984c3de2fc5d676f",
 		"agente-corps-mobile-0ae85f434f36.modele": "4091739c9a5a263a06b5c8c4fd38b2c0784b3eac7e81946a16db1c9787258ddb",
 		"agente-corps-shadow-geometry-522bf37c58ec.modele": "9249e7c2622d8772d1cdc3c261ead55ef66e8aad2f5834cf702e3172d3f32113",
-		"gestes-mobile-145018f57c92.modele": "a48398a23e49b77e6c2c7b796f13263dcbab6367cff7ac2a87084945abefad48",
+		"gestes-mobile-ad442c54d72d.modele": "618dc3fd48263b333a0ef56bb47cc678eaca88b1f8c1bbb6109f60a28685429c",
+		"marcel-mobile-4522c51e8f29.modele": "546bd4e85566cdc90c2dedb56b2560c1a5001d3f4220c861dc820b999feb76ce",
 		"mason-far-geometry-724776f1da89.modele": "7fb11ef4b6fe1e59a8527d1cb87c96c1c6163e81ba148cfe211f0dfdc50334f4",
 		"mason-mobile-09a4452aab86.modele": "6d12975ad72da325e7ccf1139dbe6eb00d20e3f9094bafb32be305ce09167018",
-		"mason-shadow-geometry-55e4a4f196db.modele": "33e01610df4769865b31ebb699f14b017ac3f798158aa15cf18435e2d35320bd"
+		"mason-shadow-geometry-55e4a4f196db.modele": "33e01610df4769865b31ebb699f14b017ac3f798158aa15cf18435e2d35320bd",
+		"maya-mobile-01f405a62aa3.modele": "311414c2b3a0100abcac4dab9ed3ae6dc718bd6bc7dc5758b865234e46759af3"
 	}) {
 		this.rangement = new RangementModeles(etat.storage.sql, attendus);
 	}
