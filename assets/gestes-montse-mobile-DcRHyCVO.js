@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/gestes-montse-mobile-8f2ed7e07570.modele`;export{e as default};

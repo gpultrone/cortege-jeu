@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/londres-dialogue-far-geometry-f896eb11e5cd.modele`;export{e as default};

@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/bruno-mobile-89555d2f243a.modele`;export{e as default};

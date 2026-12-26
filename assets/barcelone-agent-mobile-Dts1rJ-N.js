@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/barcelone-agent-mobile-60f959ddc56c.modele`;export{e as default};

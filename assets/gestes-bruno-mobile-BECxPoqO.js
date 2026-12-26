@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/gestes-bruno-mobile-bc06062d6f87.modele`;export{e as default};

@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/londres-agent-mobile-77360bc90cda.modele`;export{e as default};

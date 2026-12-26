@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/gestes-marcel-jacob-mobile-0546d333afa0.modele`;export{e as default};

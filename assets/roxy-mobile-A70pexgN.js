@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/roxy-mobile-97580213f586.modele`;export{e as default};
