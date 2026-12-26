@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/sam-mobile-a7ab9ebaac7c.modele`;export{e as default};

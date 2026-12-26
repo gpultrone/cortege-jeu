@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/gestes-sam-mobile-1ba7b45f2513.modele`;export{e as default};

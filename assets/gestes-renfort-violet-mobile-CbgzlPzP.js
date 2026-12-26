@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/gestes-renfort-violet-mobile-d6abcfddfeed.modele`;export{e as default};

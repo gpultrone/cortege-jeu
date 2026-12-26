@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/gestes-meneuse-salopette-mobile-d7f7500b37d6.modele`;export{e as default};

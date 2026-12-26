@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/gestes-londres-dialogue-mobile-d07d556b8805.modele`;export{e as default};

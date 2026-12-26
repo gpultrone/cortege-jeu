@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/londres-chef-mobile-edc260b35a19.modele`;export{e as default};

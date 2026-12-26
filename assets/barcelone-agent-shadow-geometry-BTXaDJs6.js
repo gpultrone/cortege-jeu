@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/barcelone-agent-shadow-geometry-bc67b1a01a7c.modele`;export{e as default};

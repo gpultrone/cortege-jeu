@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/gestes-agente-corps-mobile-b29fa51a26a5.modele`;export{e as default};

@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/barcelone-agent-far-geometry-275226cff5dd.modele`;export{e as default};

@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/gestes-barcelone-agent-mobile-ac45983ac0b7.modele`;export{e as default};

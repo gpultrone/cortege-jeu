@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/gestes-maya-mobile-d4696bd460b8.modele`;export{e as default};
