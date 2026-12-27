@@ -224,23 +224,28 @@ var REGLES_COURSE = {
 	* `portee` : distance au bord de la chaussée (couloirs) d'où il peut sauter contre le mur ; `memoire` : un saut demandé un peu trop tôt en vol
 	* compte encore (s) ; `approche` : le trottoir se ferme cette distance (m) avant. `elan` : hauteur gagnée (m), en plus de celle du départ, qui
 	* ne compte que jusqu'à `departMax` ; `vitesse` : en travers (couloirs/s). Balcon : hauteur `sol` (m), attrapé jusqu'à `prise` mètres au-dessous,
-	* `hisser` secondes pour s'y poser, `placeBalcon` : où l'on court, `retombee` : où l'on revient (couloirs) ; il en descend au doigt
+	* `hisser` secondes pour s'y poser ; `hisserSaut` d'un saut depuis la rue ; `agrippe` : en retombant d'un rebond sous cette hauteur (m), il
+	* s'accroche au bord d'un mur (`hisserBord` secondes), s'il reste `resteMin` mètres. Par le bout, il monte comme sur un véhicule (`grimpe`). `placeBalcon` : où l'on court, `retombee` : où l'on revient (couloirs) ; il en descend au doigt
 	* (`gesteDescente` couloirs, geste oublié peu à peu : `oubliGeste` par pas), `elanFin` mètres avant le bout, ou dans le vide : durées `descente` (s).
 	* Série : temps au sol permis entre deux rebonds (s), foule par rang, tracts offerts par rang au-delà du premier. `prises` : ce qu'on attrape en
 	* l'air (m, couloirs, m). Le reste place les figures, en secondes de course : entrée avant le premier repère, écart entre deux repères, traversée
-	* d'un mur à l'autre, mur après le dernier repère, balcon (et sa longueur minimale, m), vide entre deux, début du balcon après le repère. */
+	* d'un mur à l'autre, mur après le dernier repère (`crete` quand on court dessus, premier tract à `arrivee`), balcon (et sa longueur minimale, m), vide entre deux, début du balcon après le repère. */
 	murs: {
 		actif: true,
 		essai: false,
 		portee: .42,
 		memoire: .3,
-		approche: 12,
+		approche: 8,
 		elan: 2.5,
 		departMax: 2.4,
 		vitesse: 5.2,
 		sol: 2.75,
 		prise: 1.3,
 		hisser: .2,
+		hisserSaut: .55,
+		agrippe: 1.95,
+		hisserBord: .35,
+		resteMin: 6,
 		placeBalcon: 2.2,
 		retombee: 1.2,
 		gesteDescente: .35,
@@ -263,6 +268,8 @@ var REGLES_COURSE = {
 		pas: .58,
 		traversee: .58,
 		apres: 1.3,
+		crete: 2.8,
+		arrivee: 1.3,
 		balcon: 1.35,
 		balconMin: 14,
 		vide: .36,
