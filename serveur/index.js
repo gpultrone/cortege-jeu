@@ -481,6 +481,977 @@ function refusPseudo(pseudo) {
 	if (!/^[\p{Script=Latin}0-9 ._'’-]*$/u.test(pseudo)) return "signes";
 	return clePseudo(pseudo).length < REGLES_COMPTE.pseudoMin ? "court" : null;
 }
+// src/engine/boutique/catalogue.ts
+var EMPLACEMENTS = [
+	"pancarte",
+	"echarpe",
+	"trainee",
+	"celebration",
+	"tete",
+	"visage",
+	"geste"
+];
+var CATALOGUE = [
+	{
+		id: "pancarte-pas-content",
+		emplacement: "pancarte",
+		nom: "PAS CONTENT",
+		prix: 0,
+		valeur: ["PAS CONTENT"]
+	},
+	{
+		id: "pancarte-miettes",
+		emplacement: "pancarte",
+		nom: "ASSEZ DE MIETTES !",
+		prix: 80,
+		valeur: ["ASSEZ DE", "MIETTES !"]
+	},
+	{
+		id: "pancarte-brioche",
+		emplacement: "pancarte",
+		nom: "ON VEUT LA BRIOCHE !",
+		prix: 100,
+		valeur: ["ON VEUT", "LA BRIOCHE !"]
+	},
+	{
+		id: "pancarte-mois",
+		emplacement: "pancarte",
+		nom: "MON MOIS FINIT LE 12",
+		prix: 120,
+		valeur: ["MON MOIS", "FINIT LE 12"]
+	},
+	{
+		id: "pancarte-rue",
+		emplacement: "pancarte",
+		nom: "ÉCOUTEZ LA RUE !",
+		prix: 120,
+		valeur: ["ÉCOUTEZ", "LA RUE !"]
+	},
+	{
+		id: "pancarte-hopital",
+		emplacement: "pancarte",
+		nom: "SOIGNEZ L’HÔPITAL !",
+		prix: 140,
+		valeur: ["SOIGNEZ", "L’HÔPITAL !"]
+	},
+	{
+		id: "pancarte-planete",
+		emplacement: "pancarte",
+		nom: "PLANÈTE PAS EN SOLDE",
+		prix: 160,
+		valeur: ["PLANÈTE", "PAS EN SOLDE"]
+	},
+	{
+		id: "pancarte-retraite",
+		emplacement: "pancarte",
+		nom: "MAMIE VEUT SA RETRAITE",
+		prix: 180,
+		valeur: ["MAMIE VEUT", "SA RETRAITE"]
+	},
+	{
+		id: "pancarte-calme",
+		emplacement: "pancarte",
+		nom: "NI RICHE NI CALME",
+		prix: 200,
+		valeur: ["NI RICHE", "NI CALME"]
+	},
+	{
+		id: "pancarte-jeudi",
+		emplacement: "pancarte",
+		nom: "RENDEZ-NOUS LE JEUDI",
+		prix: 60,
+		valeur: ["RENDEZ-NOUS", "LE JEUDI"]
+	},
+	{
+		id: "pancarte-croissants",
+		emplacement: "pancarte",
+		nom: "DES CROISSANTS !",
+		prix: 90,
+		valeur: ["DES", "CROISSANTS !"]
+	},
+	{
+		id: "pancarte-sieste",
+		emplacement: "pancarte",
+		nom: "SIESTE POUR TOUS",
+		prix: 150,
+		valeur: ["SIESTE", "POUR TOUS"]
+	},
+	{
+		id: "pancarte-secours",
+		emplacement: "pancarte",
+		nom: "PANCARTE DE SECOURS",
+		prix: 60,
+		valeur: ["PANCARTE", "DE SECOURS"]
+	},
+	{
+		id: "pancarte-faim",
+		emplacement: "pancarte",
+		nom: "ON EST LÀ DEPUIS MIDI, ON A FAIM",
+		prix: 70,
+		valeur: ["ON EST LÀ DEPUIS MIDI,", "ON A FAIM"]
+	},
+	{
+		id: "pancarte-gouters",
+		emplacement: "pancarte",
+		nom: "MOINS DE RÉUNIONS, PLUS DE GOÛTERS",
+		prix: 80,
+		valeur: ["MOINS DE RÉUNIONS,", "PLUS DE GOÛTERS"]
+	},
+	{
+		id: "pancarte-frigo",
+		emplacement: "pancarte",
+		nom: "MON FRIGO FAIT GRÈVE",
+		prix: 90,
+		valeur: ["MON FRIGO", "FAIT GRÈVE"]
+	},
+	{
+		id: "pancarte-amour",
+		emplacement: "pancarte",
+		nom: "ICI ON RÂLE AVEC AMOUR",
+		prix: 90,
+		valeur: ["ICI ON RÂLE", "AVEC AMOUR"]
+	},
+	{
+		id: "pancarte-lune",
+		emplacement: "pancarte",
+		nom: "LA LUNE EST ENCORE GRATUITE",
+		prix: 100,
+		valeur: ["LA LUNE EST", "ENCORE GRATUITE"]
+	},
+	{
+		id: "pancarte-gares",
+		emplacement: "pancarte",
+		nom: "RENDEZ-NOUS NOS PETITES GARES",
+		prix: 100,
+		valeur: ["RENDEZ-NOUS", "NOS PETITES GARES"]
+	},
+	{
+		id: "pancarte-prof",
+		emplacement: "pancarte",
+		nom: "30 ÉLÈVES, 1 PROF, 0 CAFÉ",
+		prix: 110,
+		valeur: ["30 ÉLÈVES, 1 PROF", "0 CAFÉ"]
+	},
+	{
+		id: "pancarte-seche",
+		emplacement: "pancarte",
+		nom: "J’AI SÉCHÉ LA SIESTE POUR ÇA",
+		prix: 110,
+		valeur: ["J’AI SÉCHÉ LA SIESTE", "POUR ÇA"]
+	},
+	{
+		id: "pancarte-loyer",
+		emplacement: "pancarte",
+		nom: "LOYER TROP HAUT, PLAFOND TROP BAS",
+		prix: 120,
+		valeur: ["LOYER TROP HAUT", "PLAFOND TROP BAS"]
+	},
+	{
+		id: "pancarte-soupe",
+		emplacement: "pancarte",
+		nom: "LE CLIMAT CHAUFFE, MA SOUPE NON",
+		prix: 130,
+		valeur: ["LE CLIMAT CHAUFFE", "MA SOUPE NON"]
+	},
+	{
+		id: "pancarte-paille",
+		emplacement: "pancarte",
+		nom: "PAYSANS SUR LA PAILLE ? NON !",
+		prix: 130,
+		valeur: ["PAYSANS SUR LA PAILLE ?", "NON !"]
+	},
+	{
+		id: "pancarte-factures",
+		emplacement: "pancarte",
+		nom: "MES FACTURES GRIMPENT MIEUX QUE MOI",
+		prix: 140,
+		valeur: ["MES FACTURES GRIMPENT", "MIEUX QUE MOI"]
+	},
+	{
+		id: "echarpe-moutarde",
+		emplacement: "echarpe",
+		nom: "Écharpe moutarde",
+		prix: 0,
+		valeur: ["#EDC25E"]
+	},
+	{
+		id: "echarpe-brique",
+		emplacement: "echarpe",
+		nom: "Écharpe brique",
+		prix: 80,
+		valeur: ["#C4452F"]
+	},
+	{
+		id: "echarpe-ardoise",
+		emplacement: "echarpe",
+		nom: "Écharpe ardoise",
+		prix: 80,
+		valeur: ["#4F6FA3"]
+	},
+	{
+		id: "echarpe-rayee",
+		emplacement: "echarpe",
+		nom: "Écharpe rayée",
+		prix: 220,
+		valeur: ["#EDC25E", "#C4452F"]
+	},
+	{
+		id: "trainee-aucune",
+		emplacement: "trainee",
+		nom: "Sans traînée",
+		prix: 0,
+		valeur: []
+	},
+	{
+		id: "trainee-tracts",
+		emplacement: "trainee",
+		nom: "Pluie de petits tracts",
+		prix: 160,
+		valeur: ["#FFF8EC", "#F2E8D5"]
+	},
+	{
+		id: "trainee-confettis",
+		emplacement: "trainee",
+		nom: "Traînée de confettis",
+		prix: 260,
+		valeur: [
+			"#C4452F",
+			"#EDC25E",
+			"#4F6FA3",
+			"#7BB36B"
+		]
+	},
+	{
+		id: "trainee-paillettes",
+		emplacement: "trainee",
+		nom: "Traînée de paillettes",
+		prix: 400,
+		valeur: [
+			"#FFFFFF",
+			"#FFE27A",
+			"#FFD1E3"
+		]
+	},
+	{
+		id: "celebration-etoiles",
+		emplacement: "celebration",
+		nom: "Célébration : étoiles",
+		prix: 0,
+		valeur: ["★"]
+	},
+	{
+		id: "celebration-coeurs",
+		emplacement: "celebration",
+		nom: "Célébration : cœurs",
+		prix: 120,
+		valeur: ["♥"]
+	},
+	{
+		id: "celebration-croissants",
+		emplacement: "celebration",
+		nom: "Célébration : croissants",
+		prix: 300,
+		valeur: ["🥐"]
+	},
+	{
+		id: "celebration-fanfare",
+		emplacement: "celebration",
+		nom: "Célébration : fanfare",
+		prix: 600,
+		valeur: ["🎺"]
+	},
+	{
+		id: "tete-aucun",
+		emplacement: "tete",
+		nom: "Tête nue",
+		prix: 0,
+		valeur: []
+	},
+	{
+		id: "tete-beret",
+		emplacement: "tete",
+		nom: "Béret",
+		prix: 90,
+		valeur: ["#A93A2C"]
+	},
+	{
+		id: "tete-bonnet",
+		emplacement: "tete",
+		nom: "Bonnet à pompon",
+		prix: 110,
+		valeur: ["#3F6C9A", "#F2E8D5"]
+	},
+	{
+		id: "tete-paille",
+		emplacement: "tete",
+		nom: "Chapeau de paille",
+		prix: 150,
+		valeur: ["#D9B566", "#A93A2C"]
+	},
+	{
+		id: "tete-journal",
+		emplacement: "tete",
+		nom: "Chapeau en papier journal",
+		prix: 180,
+		valeur: ["#EFE9DA"]
+	},
+	{
+		id: "tete-casserole",
+		emplacement: "tete",
+		nom: "Casserole",
+		prix: 280,
+		valeur: ["#B9BEC4"]
+	},
+	{
+		id: "tete-cone",
+		emplacement: "tete",
+		nom: "Plot de chantier",
+		prix: 380,
+		valeur: ["#E8622A", "#F7F3EA"]
+	},
+	{
+		id: "tete-bonnet-douche",
+		emplacement: "tete",
+		nom: "Bonnet de douche",
+		prix: 60,
+		valeur: ["#8FC7D8", "#F7F3EA"]
+	},
+	{
+		id: "tete-bob",
+		emplacement: "tete",
+		nom: "Bob à rayures",
+		prix: 70,
+		valeur: ["#F2E8D5", "#3F6C9A"]
+	},
+	{
+		id: "tete-cocotte",
+		emplacement: "tete",
+		nom: "Cocotte en papier",
+		prix: 90,
+		valeur: ["#F4EFE2", "#C4452F"]
+	},
+	{
+		id: "tete-passoire",
+		emplacement: "tete",
+		nom: "Passoire",
+		prix: 100,
+		valeur: ["#C9CDD1"]
+	},
+	{
+		id: "tete-oreilles-chat",
+		emplacement: "tete",
+		nom: "Oreilles de chat",
+		prix: 100,
+		valeur: ["#3A2C26", "#E9A3A0"]
+	},
+	{
+		id: "tete-casque-chantier",
+		emplacement: "tete",
+		nom: "Casque de chantier",
+		prix: 100,
+		valeur: ["#F2B61E"]
+	},
+	{
+		id: "tete-bigoudis",
+		emplacement: "tete",
+		nom: "Bigoudis",
+		prix: 110,
+		valeur: ["#E58FA6", "#7FBFB0"]
+	},
+	{
+		id: "tete-melon",
+		emplacement: "tete",
+		nom: "Chapeau melon",
+		prix: 120,
+		valeur: ["#2E2A2B", "#5B4A44"]
+	},
+	{
+		id: "tete-helice",
+		emplacement: "tete",
+		nom: "Casquette à hélice",
+		prix: 130,
+		valeur: [
+			"#C4452F",
+			"#EDC25E",
+			"#3F6C9A"
+		]
+	},
+	{
+		id: "tete-fleurs",
+		emplacement: "tete",
+		nom: "Couronne de fleurs",
+		prix: 140,
+		valeur: [
+			"#F7F3EA",
+			"#D9536A",
+			"#EDC25E"
+		]
+	},
+	{
+		id: "tete-pirate",
+		emplacement: "tete",
+		nom: "Chapeau de pirate en papier",
+		prix: 140,
+		valeur: ["#2F2B2C", "#F2E8D5"]
+	},
+	{
+		id: "tete-toque",
+		emplacement: "tete",
+		nom: "Toque de chef",
+		prix: 150,
+		valeur: ["#FBF8F1"]
+	},
+	{
+		id: "tete-haut-de-forme",
+		emplacement: "tete",
+		nom: "Haut-de-forme en carton",
+		prix: 160,
+		valeur: ["#C49A68", "#A93A2C"]
+	},
+	{
+		id: "tete-chapka",
+		emplacement: "tete",
+		nom: "Chapka",
+		prix: 170,
+		valeur: ["#6E4A34", "#A98768"]
+	},
+	{
+		id: "tete-pot-de-fleurs",
+		emplacement: "tete",
+		nom: "Pot de fleurs",
+		prix: 180,
+		valeur: ["#C06A42", "#D9536A"]
+	},
+	{
+		id: "tete-abat-jour",
+		emplacement: "tete",
+		nom: "Abat-jour",
+		prix: 190,
+		valeur: ["#E9C987", "#A93A2C"]
+	},
+	{
+		id: "tete-parapluie",
+		emplacement: "tete",
+		nom: "Chapeau parapluie",
+		prix: 200,
+		valeur: ["#C4452F", "#F7F3EA"]
+	},
+	{
+		id: "tete-livres",
+		emplacement: "tete",
+		nom: "Pile de livres",
+		prix: 210,
+		valeur: [
+			"#8E3B2E",
+			"#3F6C9A",
+			"#4F7A4E",
+			"#C8963C",
+			"#6B4A73"
+		]
+	},
+	{
+		id: "tete-croissant",
+		emplacement: "tete",
+		nom: "Croissant géant",
+		prix: 240,
+		valeur: ["#C9822F", "#F0CB86"]
+	},
+	{
+		id: "tete-moulin",
+		emplacement: "tete",
+		nom: "Moulin à vent",
+		prix: 280,
+		valeur: [
+			"#F4EDDD",
+			"#8C4A32",
+			"#F7F0DC"
+		]
+	},
+	{
+		id: "tete-pigeon",
+		emplacement: "tete",
+		nom: "Pigeon installé",
+		prix: 300,
+		valeur: ["#A9B2BF", "#3E8F78"]
+	},
+	{
+		id: "tete-nid",
+		emplacement: "tete",
+		nom: "Nid avec ses locataires",
+		prix: 320,
+		valeur: ["#A97C48", "#F3CC4B"]
+	},
+	{
+		id: "tete-gateau",
+		emplacement: "tete",
+		nom: "Gâteau d’anniversaire",
+		prix: 360,
+		valeur: ["#EE9DB4", "#FFF6E6"]
+	},
+	{
+		id: "tete-bocal",
+		emplacement: "tete",
+		nom: "Bocal du poisson rouge",
+		prix: 480,
+		valeur: ["#EE6A25", "#8CCFE6"]
+	},
+	{
+		id: "tete-facettes",
+		emplacement: "tete",
+		nom: "Boule à facettes",
+		prix: 550,
+		valeur: ["#D5DAE2"]
+	},
+	{
+		id: "tete-brioche",
+		emplacement: "tete",
+		nom: "Couronne de brioche",
+		prix: 600,
+		valeur: ["#D08A3C"],
+		horsVente: true
+	},
+	{
+		id: "tete-canotier",
+		emplacement: "tete",
+		nom: "Canotier de gondolier",
+		prix: 200,
+		valeur: ["#E8CF92", "#B5362B"],
+		aGagner: "en finissant l’Italie"
+	},
+	{
+		id: "tete-tour-baguettes",
+		emplacement: "tete",
+		nom: "Tour en baguettes",
+		prix: 300,
+		valeur: ["#D49A4E"],
+		aGagner: "en finissant Paris"
+	},
+	{
+		id: "tete-theiere",
+		emplacement: "tete",
+		nom: "Théière de cinq heures",
+		prix: 350,
+		valeur: ["#F7F3EA", "#2F5597"],
+		aGagner: "en finissant Londres"
+	},
+	{
+		id: "tete-lezard",
+		emplacement: "tete",
+		nom: "Lézard en mosaïque",
+		prix: 350,
+		valeur: [
+			"#2F8FA6",
+			"#EDC25E",
+			"#D9733A",
+			"#5FA35A"
+		],
+		aGagner: "en finissant Barcelone"
+	},
+	{
+		id: "tete-gratte-ciel",
+		emplacement: "tete",
+		nom: "Couronne de gratte-ciel en carton",
+		prix: 350,
+		valeur: ["#C49A68", "#4A4038"],
+		aGagner: "en finissant New York"
+	},
+	{
+		id: "tete-bretzel",
+		emplacement: "tete",
+		nom: "Bretzel géant",
+		prix: 350,
+		valeur: ["#9A4E1E", "#4F6FA3"],
+		aGagner: "en finissant Berlin"
+	},
+	{
+		id: "tete-chat",
+		emplacement: "tete",
+		nom: "Chat porte-bonheur",
+		prix: 350,
+		valeur: ["#FBF7EF", "#C4352B"],
+		aGagner: "en finissant Tokyo"
+	},
+	{
+		id: "tete-lutin",
+		emplacement: "tete",
+		nom: "Bonnet de lutin",
+		prix: 400,
+		valeur: ["#2F7A46", "#C4452F"],
+		aGagner: "au village de Noël"
+	},
+	{
+		id: "tete-paillettes",
+		emplacement: "tete",
+		nom: "Chapeau pointu à paillettes",
+		prix: 400,
+		valeur: ["#2B3A7A", "#E8B93A"],
+		aGagner: "au Réveillon"
+	},
+	{
+		id: "visage-aucun",
+		emplacement: "visage",
+		nom: "Visage nu",
+		prix: 0,
+		valeur: []
+	},
+	{
+		id: "visage-nez-rouge",
+		emplacement: "visage",
+		nom: "Nez rouge",
+		prix: 60,
+		valeur: ["#D92B2B"]
+	},
+	{
+		id: "visage-rondes",
+		emplacement: "visage",
+		nom: "Lunettes rondes",
+		prix: 70,
+		valeur: ["#C9A24A"]
+	},
+	{
+		id: "visage-moustache-carton",
+		emplacement: "visage",
+		nom: "Moustache en carton",
+		prix: 80,
+		valeur: ["#7A4E2C"]
+	},
+	{
+		id: "visage-soleil",
+		emplacement: "visage",
+		nom: "Lunettes de soleil",
+		prix: 90,
+		valeur: ["#1D1B1E", "#16181C"]
+	},
+	{
+		id: "visage-trois-d",
+		emplacement: "visage",
+		nom: "Lunettes de cinéma en relief",
+		prix: 100,
+		valeur: [
+			"#F3EEE2",
+			"#E0342E",
+			"#28B7D6"
+		]
+	},
+	{
+		id: "visage-coeurs",
+		emplacement: "visage",
+		nom: "Lunettes cœurs",
+		prix: 110,
+		valeur: ["#E23A6B", "#F58BA8"]
+	},
+	{
+		id: "visage-etoiles",
+		emplacement: "visage",
+		nom: "Lunettes étoiles",
+		prix: 120,
+		valeur: ["#F0B323", "#F6D36A"]
+	},
+	{
+		id: "visage-guidon",
+		emplacement: "visage",
+		nom: "Moustache en guidon",
+		prix: 140,
+		valeur: ["#4A2C1B"]
+	},
+	{
+		id: "visage-sourcils",
+		emplacement: "visage",
+		nom: "Sourcils fâchés en carton",
+		prix: 150,
+		valeur: ["#3A2C26"]
+	},
+	{
+		id: "visage-monocle",
+		emplacement: "visage",
+		nom: "Monocle",
+		prix: 160,
+		valeur: ["#D2A544"]
+	},
+	{
+		id: "visage-loupe",
+		emplacement: "visage",
+		nom: "Loupe de détective",
+		prix: 180,
+		valeur: ["#6B3F25", "#C79A3F"]
+	},
+	{
+		id: "visage-piscine",
+		emplacement: "visage",
+		nom: "Lunettes de piscine",
+		prix: 200,
+		valeur: ["#1F5FA8", "#E8EDF2"]
+	},
+	{
+		id: "visage-aviatrice",
+		emplacement: "visage",
+		nom: "Lunettes d’aviatrice",
+		prix: 210,
+		valeur: ["#6E4327", "#C79A3F"]
+	},
+	{
+		id: "visage-barbe-coton",
+		emplacement: "visage",
+		nom: "Barbe en coton",
+		prix: 230,
+		valeur: ["#F7F6F2"]
+	},
+	{
+		id: "visage-essuie-glace",
+		emplacement: "visage",
+		nom: "Lunettes à essuie-glaces",
+		prix: 420,
+		valeur: ["#C4452F", "#BFE3F5"]
+	},
+	{
+		id: "geste-poing",
+		emplacement: "geste",
+		nom: "Poings fermés",
+		prix: 0,
+		valeur: ["Victory"]
+	},
+	{
+		id: "geste-v",
+		emplacement: "geste",
+		nom: "V de la victoire",
+		prix: 140,
+		valeur: ["VictoryV"],
+		bientot: true
+	},
+	{
+		id: "geste-rock",
+		emplacement: "geste",
+		nom: "Signe des rockeurs",
+		prix: 240,
+		valeur: ["VictoryRock"],
+		bientot: true
+	},
+	{
+		id: "geste-shaka",
+		emplacement: "geste",
+		nom: "Pouce et petit doigt",
+		prix: 180,
+		valeur: ["VictoryShaka"],
+		bientot: true
+	}
+];
+Object.fromEntries(EMPLACEMENTS.map((e) => [e, CATALOGUE.find((a) => a.emplacement === e && a.prix === 0).id]));
+// src/engine/achats/offres.ts
+/** Du plus petit au plus grand : le confetti y coûte de moins en moins cher. */
+var CONFETTIS = [
+	{
+		id: "confettis_400",
+		nom: "Poignée",
+		confettis: 400,
+		prixEssai: 1.99
+	},
+	{
+		id: "confettis_1100",
+		nom: "Sachet",
+		confettis: 1100,
+		prixEssai: 4.99
+	},
+	{
+		id: "confettis_2400",
+		nom: "Seau",
+		confettis: 2400,
+		prixEssai: 9.99
+	},
+	{
+		id: "confettis_5200",
+		nom: "Canon",
+		confettis: 5200,
+		prixEssai: 19.99
+	},
+	{
+		id: "confettis_30000",
+		nom: "Camion",
+		confettis: 3e4,
+		prixEssai: 99.99
+	}
+];
+var PACKS = [{
+	id: "pack_cuisine_en_colere",
+	nom: "Cuisine en colère",
+	accroche: "Une tenue complète, casserole comprise.",
+	articles: [
+		"tete-casserole",
+		"visage-moustache-carton",
+		"echarpe-rayee",
+		"pancarte-gouters"
+	],
+	prixEssai: 2.99
+}, {
+	id: "pack_fins_de_mois",
+	nom: "Fins de mois",
+	accroche: "Quatre pancartes pour râler jusqu’au 31.",
+	articles: [
+		"pancarte-frigo",
+		"pancarte-factures",
+		"pancarte-loyer",
+		"pancarte-mois"
+	],
+	prixEssai: 1.99
+}];
+var OFFRES = [...CONFETTIS, ...PACKS];
+var offre = (id) => OFFRES.find((o) => o.id === id);
+var rachetable = (o) => "confettis" in o;
+// src/serveur/google-play.ts
+var JETONS = "https://oauth2.googleapis.com/token";
+var b64 = (o) => btoa(String.fromCharCode(...o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+var texte$1 = (o) => b64(new TextEncoder().encode(JSON.stringify(o)));
+var GooglePlay = class {
+	env;
+	acces = {
+		jeton: "",
+		jusqua: 0
+	};
+	constructor(env) {
+		this.env = env;
+	}
+	get ouvert() {
+		return !!(this.env.PLAY_PAQUET && this.env.PLAY_COMPTE && this.env.PLAY_CLE);
+	}
+	get reel() {
+		return this.env.PLAY_REEL === "oui";
+	}
+	/** L'achat de ce jeton, ou null si Google ne le connaît pas ; échoue si Google est injoignable. */
+	async lire(jeton, rachetable) {
+		const r = await this.appeler(`productsv2/tokens/${encodeURIComponent(jeton)}`);
+		if ([
+			400,
+			404,
+			410
+		].includes(r.status)) return null;
+		if (!r.ok) throw new Error(`Google Play : ${r.status}`);
+		const a = await r.json();
+		const etat = a.purchaseStateContext?.purchaseState;
+		return {
+			etat: etat === "PURCHASED" ? "paye" : etat === "PENDING" ? "attente" : "annule",
+			produits: (a.productLineItem ?? []).flatMap((l) => l.productId ? [l.productId] : []),
+			compte: a.obfuscatedExternalAccountId ?? "",
+			essai: !!a.testPurchaseContext,
+			confirme: rachetable ? a.productLineItem?.[0]?.productOfferDetails?.consumptionState === "CONSUMPTION_STATE_CONSUMED" : a.acknowledgementState === "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED"
+		};
+	}
+	/**
+	* Sans cette confirmation sous trois jours, Google rembourse le joueur et annule l'achat. Un produit rachetable est
+	* « consommé », ce qui le confirme aussi : sinon Google refuserait d'en vendre un deuxième.
+	*/
+	async confirmer(produit, jeton, rachetable) {
+		const r = await this.appeler(`products/${encodeURIComponent(produit)}/tokens/${encodeURIComponent(jeton)}:${rachetable ? "consume" : "acknowledge"}`, {
+			method: "POST",
+			body: rachetable ? void 0 : "{}"
+		});
+		if (!r.ok) throw new Error(`Google Play : ${r.status}`);
+	}
+	async appeler(chemin, options = {}) {
+		const adresse = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(this.env.PLAY_PAQUET)}/purchases/${chemin}`;
+		return fetch(adresse, {
+			...options,
+			headers: {
+				Authorization: `Bearer ${await this.autorisation()}`,
+				"Content-Type": "application/json"
+			}
+		});
+	}
+	async autorisation() {
+		if (Date.now() < this.acces.jusqua) return this.acces.jeton;
+		const t = Math.floor(Date.now() / 1e3);
+		const debut = `${texte$1({
+			alg: "RS256",
+			typ: "JWT"
+		})}.${texte$1({
+			iss: this.env.PLAY_COMPTE,
+			scope: "https://www.googleapis.com/auth/androidpublisher",
+			aud: JETONS,
+			iat: t,
+			exp: t + 3600
+		})}`;
+		const der = atob(this.env.PLAY_CLE.replace(/\\n/g, "").replace(/-----[^-]+-----/g, "").replace(/\s/g, ""));
+		const algo = {
+			name: "RSASSA-PKCS1-v1_5",
+			hash: "SHA-256"
+		};
+		const cle = await crypto.subtle.importKey("pkcs8", Uint8Array.from(der, (c) => c.charCodeAt(0)), algo, false, ["sign"]);
+		const signature = b64(new Uint8Array(await crypto.subtle.sign(algo.name, cle, new TextEncoder().encode(debut))));
+		const r = await fetch(JETONS, {
+			method: "POST",
+			body: new URLSearchParams({
+				grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+				assertion: `${debut}.${signature}`
+			})
+		});
+		if (!r.ok) throw new Error(`Google, autorisation : ${r.status}`);
+		const recu = await r.json();
+		this.acces = {
+			jeton: recu.access_token,
+			jusqua: Date.now() + (recu.expires_in - 60) * 1e3
+		};
+		return this.acces.jeton;
+	}
+};
+// src/serveur/achats.ts
+/** Numéro d'achat donné au jeu : le début de l'empreinte du jeton. */
+var numero = (cle) => String(cle).slice(0, 16);
+var refuser$2 = (refus, status) => ({
+	corps: { refus },
+	status
+});
+var Achats = class {
+	sql;
+	signer;
+	play;
+	constructor(sql, env, signer) {
+		this.sql = sql;
+		this.signer = signer;
+		this.play = new GooglePlay(env);
+		this.sql.exec("CREATE TABLE IF NOT EXISTS achat (cle TEXT PRIMARY KEY, compte TEXT NOT NULL, produit TEXT NOT NULL, essai INTEGER NOT NULL, date INTEGER NOT NULL)");
+		this.sql.exec("CREATE INDEX IF NOT EXISTS achat_compte ON achat (compte)");
+	}
+	lister(compte) {
+		return {
+			corps: { achats: this.sql.exec("SELECT cle, produit FROM achat WHERE compte = ? ORDER BY date", compte).toArray().map((l) => ({
+				id: numero(l.cle),
+				produit: l.produit
+			})) },
+			status: 200
+		};
+	}
+	/** Contrôle un achat chez Google, l'enregistre, puis le confirme. Le même envoi peut être refait sans risque. */
+	async enregistrer(compte, produit, jeton) {
+		if (!this.play.ouvert) return refuser$2("indisponible", 503);
+		const o = typeof produit === "string" ? offre(produit) : void 0;
+		if (!o || typeof jeton !== "string" || !jeton || jeton.length > 1e3) return refuser$2("illisible", 400);
+		const cle = await this.signer(`achat:${jeton}`);
+		let achat;
+		try {
+			achat = await this.play.lire(jeton, rachetable(o));
+		} catch {
+			return refuser$2("google", 502);
+		}
+		if (!achat || achat.etat === "annule" || !achat.produits.includes(o.id)) return refuser$2("achat", 403);
+		if (achat.compte !== compte) return refuser$2("autre-compte", 403);
+		if (achat.etat === "attente") return refuser$2("attente", 409);
+		if (!achat.essai && !this.play.reel) return refuser$2("ferme", 403);
+		this.sql.exec("INSERT OR IGNORE INTO achat VALUES (?, ?, ?, ?, ?)", cle, compte, o.id, achat.essai ? 1 : 0, Date.now());
+		if (!achat.confirme) try {
+			await this.play.confirmer(o.id, jeton, rachetable(o));
+		} catch {
+			return refuser$2("google", 502);
+		}
+		return {
+			corps: {
+				fait: true,
+				id: numero(cle)
+			},
+			status: 200
+		};
+	}
+	oublier(compte) {
+		this.sql.exec("DELETE FROM achat WHERE compte = ?", compte);
+	}
+};
 // src/serveur/google.ts
 var CLES = "https://www.googleapis.com/oauth2/v3/certs";
 var EMETTEURS = ["accounts.google.com", "https://accounts.google.com"];
@@ -664,6 +1635,7 @@ var Comptes = class {
 	sql;
 	env;
 	signer;
+	achats;
 	constructor(sql, env, signer) {
 		this.sql = sql;
 		this.env = env;
@@ -676,6 +1648,7 @@ var Comptes = class {
 		]) this.sql.exec(`CREATE TABLE IF NOT EXISTS ${table}`);
 		this.sql.exec("CREATE INDEX IF NOT EXISTS identite_compte ON identite (compte)");
 		this.sql.exec("CREATE INDEX IF NOT EXISTS session_compte ON session (compte)");
+		this.achats = new Achats(sql, env, signer);
 	}
 	modes() {
 		return ok$1({ google: this.clients()[0] ?? null });
@@ -687,7 +1660,9 @@ var Comptes = class {
 			"sauver",
 			"pseudo",
 			"quitter",
-			"supprimer"
+			"supprimer",
+			"achat",
+			"achats"
 		].includes(action)) return refuser$1("inconnu", 404);
 		const cle = await this.signer(`session:${String(recu.session ?? "")}`);
 		const compte = this.sql.exec("SELECT c.*, s.expire FROM session s JOIN compte c ON c.id = s.compte WHERE s.cle = ? AND s.expire > ?", cle, Date.now()).toArray()[0];
@@ -702,9 +1677,12 @@ var Comptes = class {
 			this.sql.exec("DELETE FROM session WHERE compte = ?", id);
 			this.sql.exec("DELETE FROM identite WHERE compte = ?", id);
 			this.sql.exec("DELETE FROM pseudo WHERE compte = ?", id);
+			this.achats.oublier(id);
 			this.sql.exec("DELETE FROM compte WHERE id = ?", id);
 			return ok$1({ fait: true });
 		}
+		if (action === "achats") return this.achats.lister(id);
+		if (action === "achat") return this.achats.enregistrer(id, recu.produit, recu.jeton);
 		if (action === "pseudo") return this.choisirPseudo(id, String(compte.joueur), recu.pseudo);
 		if (action === "lire") {
 			const expire = Date.now() + REGLES_COMPTE.joursSession * JOUR;
@@ -723,6 +1701,11 @@ var Comptes = class {
 		if (typeof recu.envoi !== "string" || !UUID$1.test(recu.envoi) || !recu.sauvegarde || typeof recu.sauvegarde !== "object") return refuser$1("illisible", 400);
 		const articles = (s) => Number(s.articles) || 0;
 		if (compte.sauvegarde && articles(recu.sauvegarde) < articles(JSON.parse(String(compte.sauvegarde)))) return refuser$1("ancien", 409);
+		const livres = (s) => Object.keys(s.boutique?.achatsLivres ?? {});
+		if (compte.sauvegarde) {
+			const recus = new Set(livres(recu.sauvegarde));
+			if (livres(JSON.parse(String(compte.sauvegarde))).some((x) => !recus.has(x))) return refuser$1("ancien", 409);
+		}
 		const version = Number(compte.version) + 1;
 		this.sql.exec("UPDATE compte SET sauvegarde = ?, version = ?, envoi = ?, vu = ? WHERE id = ?", JSON.stringify(recu.sauvegarde), version, recu.envoi, Date.now(), id);
 		return ok$1({ version });
@@ -1538,23 +2521,19 @@ var Modeles = class {
 		"barcelone-agent-mobile-60f959ddc56c.modele": "875fb78a00ce2cd4afcc1f5f718de3c157668c83eae90a583068851b6bfa8a15",
 		"barcelone-agent-shadow-geometry-bc67b1a01a7c.modele": "52eb39f30cfbb758fc0d3d92929a6be610f7c01df08c5ff6e1f776de810d83c9",
 		"barcelone-sergent-mobile-e100f347d0bc.modele": "341bad7559aeb7fe0d27c5514d34feab912363c4427907f109f6bd35db4b49f5",
+		"berlin-agent-far-geometry-9a9fd35fc4fb.modele": "573e48c49af08e9aee36c10a6bb69386cba06b780bc9e450d4dea1fe787363c9",
+		"berlin-agent-mobile-49b5f12b83d9.modele": "d1de57d34d5ddecef071bd374ee120ea7097d027a700f83dc2dfcc73c01a49df",
+		"berlin-agent-shadow-geometry-08c9b8b7f19c.modele": "d373771069cb8fe399a433c3c9eefd9ba0098107048c926f0204da98092f3ef2",
+		"berlin-chef-mobile-59a87a575ca5.modele": "eaf4f91408f422c61ec85aaa9dc0019e149e4085bcc0e0b7ac29634420635f4c",
 		"bruno-mobile-89555d2f243a.modele": "096b4cbcc6d63bb6afca71d03f190e1d7eada0e56e9fd35c1dfc1378482a6c65",
 		"gestes-agente-corps-mobile-b29fa51a26a5.modele": "64722e37759857aa0758af4ffba69730e7fd15519646c03ba5da8d0825709cbd",
-		"gestes-barcelone-agent-mobile-ac45983ac0b7.modele": "0bab6f6d237e35a4df715a9749cc4dbc8895d0e7cf6b8bea9bab6ce48a9cca65",
 		"gestes-bruno-mobile-bc06062d6f87.modele": "41c03a285c9a1bd36fc1c5d4df22951e015fbf83b35da6eed89fbf4971cde445",
-		"gestes-ginette-mobile-8f2ed7e07570.modele": "41f816c29765711b52ee4b459c6db40a563968a473de6f7c376fdfb49b18f5e3",
-		"gestes-londres-agent-mobile-ac45983ac0b7.modele": "0bab6f6d237e35a4df715a9749cc4dbc8895d0e7cf6b8bea9bab6ce48a9cca65",
 		"gestes-londres-dialogue-mobile-d07d556b8805.modele": "cfc1a5a94071feb53f023a985ee4ae826e3608181850fdd378fff55300c6604a",
 		"gestes-marcel-jacob-mobile-0546d333afa0.modele": "b6e0c28f1e099ac99e02abe252e59b0d8d10d10d42060fa5639fd039300fd383",
 		"gestes-mason-mobile-ac45983ac0b7.modele": "0bab6f6d237e35a4df715a9749cc4dbc8895d0e7cf6b8bea9bab6ce48a9cca65",
 		"gestes-maya-mobile-d4696bd460b8.modele": "4f7d04142ad72eb2e4a38172104cb3a6f1c13de97fbcea69d6baeb574fe7901b",
-		"gestes-meneur-lisse-mobile-d7f7500b37d6.modele": "212395a4e02d5b97291eaab9871987dcd741bd4adc9daf2e1f42e5e10ae8d6ca",
 		"gestes-meneuse-mobile-d7f7500b37d6.modele": "212395a4e02d5b97291eaab9871987dcd741bd4adc9daf2e1f42e5e10ae8d6ca",
-		"gestes-meneuse-salopette-mobile-d7f7500b37d6.modele": "212395a4e02d5b97291eaab9871987dcd741bd4adc9daf2e1f42e5e10ae8d6ca",
-		"gestes-montse-mobile-8f2ed7e07570.modele": "41f816c29765711b52ee4b459c6db40a563968a473de6f7c376fdfb49b18f5e3",
-		"gestes-renfort-brun-mobile-d6abcfddfeed.modele": "a6ae791b4ca5b4c486ca3ab6d920918be0be7756c3fc030ec3a2b3abb75aae4f",
 		"gestes-renfort-vert-mobile-d6abcfddfeed.modele": "a6ae791b4ca5b4c486ca3ab6d920918be0be7756c3fc030ec3a2b3abb75aae4f",
-		"gestes-renfort-violet-mobile-d6abcfddfeed.modele": "a6ae791b4ca5b4c486ca3ab6d920918be0be7756c3fc030ec3a2b3abb75aae4f",
 		"gestes-roxy-mobile-8f2ed7e07570.modele": "41f816c29765711b52ee4b459c6db40a563968a473de6f7c376fdfb49b18f5e3",
 		"gestes-sam-mobile-1ba7b45f2513.modele": "b1197b2f8cb51f76c9c4373b10315d75747f1a324d4942db695e40fc21989a0c",
 		"ginette-mobile-5eb9c5eee661.modele": "56a3a5726b644bee3198dfa7313b57782f291eb980c26d2951aef34dea0006cb",
@@ -1565,12 +2544,16 @@ var Modeles = class {
 		"londres-dialogue-far-geometry-f896eb11e5cd.modele": "f4afa8e4795afba1e78bcac584a11cdedacb86a5e62a0002bbcf52f605223269",
 		"londres-dialogue-mobile-578526d005b7.modele": "ad2fab96c9f8b52910422920a975c2bd772531d007a2aeb1f8e0f4646291a749",
 		"londres-dialogue-shadow-geometry-5f496d9e127b.modele": "659e85b8e4b1190ff70a26dcc6b5301e984a376827a21950e5d29cb427ebd9e3",
-		"marcel-mobile-4522c51e8f29.modele": "546bd4e85566cdc90c2dedb56b2560c1a5001d3f4220c861dc820b999feb76ce",
+		"marcel-mobile-34343021f973.modele": "a2efcd8a70a4abcbd30a30e7c41d04c038c8589c9b0ece14503513299c0be0ee",
 		"mason-far-geometry-724776f1da89.modele": "7fb11ef4b6fe1e59a8527d1cb87c96c1c6163e81ba148cfe211f0dfdc50334f4",
 		"mason-mobile-09a4452aab86.modele": "6d12975ad72da325e7ccf1139dbe6eb00d20e3f9094bafb32be305ce09167018",
 		"mason-shadow-geometry-55e4a4f196db.modele": "33e01610df4769865b31ebb699f14b017ac3f798158aa15cf18435e2d35320bd",
 		"maya-mobile-01f405a62aa3.modele": "311414c2b3a0100abcac4dab9ed3ae6dc718bd6bc7dc5758b865234e46759af3",
 		"montse-mobile-d3db5aa3a267.modele": "328d69d4e70de72b68acae15b7a37ddaf2363c483523dc3452fdf170bb47f8f2",
+		"newyork-agent-far-geometry-a810529327fb.modele": "d8490b4b7a414cc82d55082adeb44316a3078a28ffdb4e632a1712af67033046",
+		"newyork-agent-mobile-756d129e3b33.modele": "1fc40d650b80d7dc504a04fe8890629efb1f934e1e8e2d9a86fa1b8251f0a086",
+		"newyork-agent-shadow-geometry-6a9519e2d2f3.modele": "70835bc907b5dbcf4b58ad98c78a75f04af535a7a08d3378da4ca361a8dc1601",
+		"newyork-capitaine-mobile-e1a78f672f01.modele": "05d6e1e727f9ba86fd16311ff530253ae1ffa5d2b014c3126c371957914b8834",
 		"roxy-mobile-97580213f586.modele": "e2c89ed3cde8e2c64dc99c7a2acd454914752487be4581ff75230c901e4885c9",
 		"sam-mobile-a7ab9ebaac7c.modele": "8113b62fd53b58fe2c944f44c92746132f3e0bab9cc623561d13b6f5566c2a96"
 	}) {
