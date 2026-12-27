@@ -457,7 +457,9 @@ var REGLES_CLASSEMENT = {
 	saison: 2,
 	/** Lignes montrées. */
 	taille: 5,
-	/** Lignes gardées par le serveur, par saison et par niveau. */
+	/** Lignes montrées au départ et à la fin d'une course, pour cette ville, ce temps et ce niveau. */
+	podium: 3,
+	/** Lignes gardées par le serveur, par saison et par niveau, puis par ville et par météo. */
 	gardees: 100,
 	/** Points au-delà des mètres : au plus `bonusDepart` + `bonusParMetre` × mètres. Le pilote expert ne dépasse pas 290 au
 	* départ, puis 1,07 par mètre (heure dorée, difficile). */
@@ -1736,6 +1738,7 @@ var Comptes = class {
 		}
 		if (action === "supprimer") {
 			this.sql.exec("DELETE FROM score WHERE joueur = ?", compte.joueur);
+			this.sql.exec("DELETE FROM parcours WHERE joueur = ?", compte.joueur);
 			this.sql.exec("DELETE FROM session WHERE compte = ?", id);
 			this.sql.exec("DELETE FROM identite WHERE compte = ?", id);
 			this.sql.exec("DELETE FROM pseudo WHERE compte = ?", id);
@@ -1793,6 +1796,7 @@ var Comptes = class {
 		if (this.sql.exec("SELECT 1 AS pris FROM pseudo WHERE cle = ? AND compte <> ?", cle, compte).toArray().length) return refuser$1("pris", 409);
 		this.sql.exec("INSERT INTO pseudo VALUES (?, ?, ?) ON CONFLICT (compte) DO UPDATE SET cle = excluded.cle, nom = excluded.nom", cle, compte, nom);
 		this.sql.exec("UPDATE score SET nom = ? WHERE joueur = ?", nom, joueur);
+		this.sql.exec("UPDATE parcours SET nom = ? WHERE joueur = ?", nom, joueur);
 		return ok$1({ pseudo: nom });
 	}
 	clients() {
@@ -2004,8 +2008,247 @@ var FICHES_METEO = {
 // src/engine/course/course.ts
 /** Vitesse de base (m/s) à une distance donnée. */
 var vitesseA = (r, z) => r.vitesseDepart + (r.vitesseMax - r.vitesseDepart) * Math.min(1, z / r.distanceVitesseMax);
+// src/engine/tournee/villes.ts
+/** Pour ouvrir une ville : sa fiche dans src/ui/course/themes/, puis `prete: true` ici. Ne jamais changer une clé. */
+var ROUTE = [
+	{
+		cle: "italie",
+		nom: "Italie",
+		lieu: "en Italie",
+		prete: true,
+		seuil: 400,
+		missions: [
+			{
+				mesure: "metres",
+				cible: 3e3
+			},
+			{
+				mesure: "tracts",
+				cible: 40
+			},
+			{
+				mesure: "exploits",
+				cible: 8
+			}
+		],
+		objet: "tete-canotier",
+		personnages: []
+	},
+	{
+		cle: "paris",
+		nom: "Paris",
+		lieu: "à Paris",
+		prete: true,
+		seuil: 500,
+		missions: [
+			{
+				mesure: "metres",
+				cible: 4e3
+			},
+			{
+				mesure: "frolements",
+				cible: 60
+			},
+			{
+				mesure: "fourgons",
+				cible: 1
+			}
+		],
+		objet: "tete-tour-baguettes",
+		personnages: []
+	},
+	{
+		cle: "londres",
+		nom: "Londres",
+		lieu: "à Londres",
+		prete: true,
+		seuil: 600,
+		missions: [
+			{
+				mesure: "metres",
+				cible: 5e3
+			},
+			{
+				mesure: "tracts",
+				cible: 80
+			},
+			{
+				mesure: "sansTrebucher",
+				cible: 400
+			}
+		],
+		objet: "tete-theiere",
+		personnages: []
+	},
+	{
+		cle: "barcelone",
+		nom: "Barcelone",
+		lieu: "à Barcelone",
+		prete: true,
+		seuil: 700,
+		missions: [
+			{
+				mesure: "metres",
+				cible: 6e3
+			},
+			{
+				mesure: "exploits",
+				cible: 20
+			},
+			{
+				mesure: "etape",
+				cible: 3
+			}
+		],
+		objet: "tete-lezard",
+		personnages: ["Fatou"]
+	},
+	{
+		cle: "new-york",
+		nom: "New York",
+		lieu: "à New York",
+		prete: true,
+		seuil: 750,
+		missions: [
+			{
+				mesure: "metres",
+				cible: 7e3
+			},
+			{
+				mesure: "frolements",
+				cible: 120
+			},
+			{
+				mesure: "fourgons",
+				cible: 2
+			}
+		],
+		objet: "tete-gratte-ciel",
+		personnages: ["Otto"]
+	},
+	{
+		cle: "berlin",
+		nom: "Berlin",
+		lieu: "à Berlin",
+		prete: true,
+		seuil: 800,
+		missions: [
+			{
+				mesure: "metres",
+				cible: 8e3
+			},
+			{
+				mesure: "exploits",
+				cible: 30
+			},
+			{
+				mesure: "sansTrebucher",
+				cible: 500
+			}
+		],
+		objet: "tete-bretzel",
+		personnages: ["Kenji"]
+	},
+	{
+		cle: "tokyo",
+		nom: "Tokyo",
+		lieu: "à Tokyo",
+		prete: false,
+		seuil: 900,
+		missions: [
+			{
+				mesure: "metres",
+				cible: 9e3
+			},
+			{
+				mesure: "tracts",
+				cible: 150
+			},
+			{
+				mesure: "etape",
+				cible: 4
+			}
+		],
+		objet: "tete-chat",
+		personnages: ["Monsieur Croissant"]
+	}
+];
+/**
+* Le calendrier. Plusieurs fêtes peuvent tomber le même jour. Pour en ajouter une : une ligne ici, son objet au catalogue avec
+* `aGagner`, et sa rue s'il en faut une. Ne jamais retirer ni renommer une fête passée : les sauvegardes la citent.
+*/
+var EVENEMENTS = [{
+	id: "noel-2026",
+	ville: "noel",
+	nom: "Village de Noël",
+	court: "Noël",
+	courir: "Courir au village",
+	tracts: "cadeaux",
+	debut: "2026-12-01",
+	fin: "2027-01-06",
+	personnage: {
+		cle: "pere-noel",
+		nom: "le Père Noël"
+	},
+	cadeaux: [
+		{
+			mesure: "courses",
+			cible: 1,
+			gain: { sorte: "confettis" }
+		},
+		{
+			mesure: "tracts",
+			cible: 40,
+			gain: {
+				sorte: "article",
+				id: "tete-lutin"
+			}
+		},
+		{
+			mesure: "metres",
+			cible: 3e3,
+			gain: { sorte: "passe" }
+		}
+	]
+}, {
+	id: "reveillon-2026",
+	nom: "Le Réveillon",
+	court: "Réveillon",
+	courir: "Courir vers 2027",
+	debut: "2026-12-31",
+	fin: "2027-01-02",
+	feux: true,
+	bandeaux: ["Dernière manif de 2026 !", "Bonne résolution : râler mieux"],
+	cadeaux: [
+		{
+			mesure: "courses",
+			cible: 1,
+			gain: { sorte: "confettis" }
+		},
+		{
+			mesure: "tracts",
+			cible: 30,
+			gain: {
+				sorte: "article",
+				id: "tete-paillettes"
+			}
+		},
+		{
+			mesure: "metres",
+			cible: 2e3,
+			gain: { sorte: "passe" }
+		}
+	]
+}];
+/** Rues où un record compte au classement mondial. « grande-rue » : l'ancienne rue, sans ville. */
+var VILLES_RECORDS = [.../* @__PURE__ */ new Set([
+	...ROUTE.map((v) => v.cle),
+	...EVENEMENTS.flatMap((e) => e.ville ? [e.ville] : []),
+	"grande-rue"
+])];
 // src/serveur/controle.ts
 var estNiveau = (n) => typeof n === "string" && Object.hasOwn(NIVEAUX_COURSE, n);
+var estVille = (v) => typeof v === "string" && VILLES_RECORDS.includes(v);
 var estMeteo = (m) => typeof m === "string" && Object.hasOwn(FICHES_METEO, m);
 var entier = (n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 /** Temps (s) le plus court pour parcourir ces mètres : tout droit, sans jamais trébucher. */
@@ -2527,6 +2770,7 @@ var serveur_default = { async fetch(demande, env) {
 	if (new URL(demande.url).pathname.startsWith("/modeles/")) return env.MODELES ? env.MODELES.get(env.MODELES.idFromName("tous")).fetch(demande) : repondre({ refus: "indisponible" }, 503);
 	return env.CLASSEMENT.get(env.CLASSEMENT.idFromName("mondial")).fetch(demande);
 } };
+var CETTE_RUE = "saison = ? AND niveau = ? AND ville = ? AND meteo = ?";
 var hexa = (o) => [...new Uint8Array(o)].map((x) => x.toString(16).padStart(2, "0")).join("");
 var estSaison = (s) => typeof s === "number" && Number.isInteger(s) && s >= 1 && s <= REGLES_CLASSEMENT.saison;
 /** Compte les demandes de chaque adresse, en mémoire, le temps d'une minute. */
@@ -2657,6 +2901,11 @@ var Classement = class {
       metres INTEGER NOT NULL, meteo TEXT NOT NULL, date INTEGER NOT NULL, course TEXT NOT NULL UNIQUE,
       PRIMARY KEY (saison, niveau, joueur))`);
 		this.sql.exec("CREATE INDEX IF NOT EXISTS par_score ON score (saison, niveau, score DESC, date)");
+		this.sql.exec(`CREATE TABLE IF NOT EXISTS parcours (
+      saison INTEGER NOT NULL, niveau TEXT NOT NULL, ville TEXT NOT NULL, meteo TEXT NOT NULL, joueur TEXT NOT NULL,
+      nom TEXT NOT NULL, score INTEGER NOT NULL, metres INTEGER NOT NULL, date INTEGER NOT NULL, course TEXT NOT NULL UNIQUE,
+      PRIMARY KEY (saison, niveau, ville, meteo, joueur))`);
+		this.sql.exec("CREATE INDEX IF NOT EXISTS par_parcours ON parcours (saison, niveau, ville, meteo, score DESC, date)");
 		this.sql.exec("INSERT OR IGNORE INTO reglage VALUES ('secret', ?)", crypto.randomUUID() + crypto.randomUUID());
 		this.secret = String(this.sql.exec("SELECT valeur FROM reglage WHERE cle = 'secret'").toArray()[0].valeur);
 		this.comptes = new Comptes(this.sql, env, (t) => this.signer(`compte:${t}`));
@@ -2682,7 +2931,7 @@ var Classement = class {
 		if (chemin.pathname === "/score") return this.publier(recu);
 		return repondre({ refus: "inconnu" }, 404);
 	}
-	async depart({ saison, niveau }) {
+	async depart({ saison, niveau, ville, meteo, joueur }) {
 		if (!estSaison(saison) || !estNiveau(niveau)) return repondre({ refus: "illisible" }, 400);
 		const course = [
 			saison,
@@ -2690,7 +2939,16 @@ var Classement = class {
 			Date.now(),
 			crypto.randomUUID()
 		].join(".");
-		return repondre({ jeton: `${course}.${await this.signer(course)}` });
+		const records = estVille(ville) && estMeteo(meteo) ? this.records([
+			saison,
+			niveau,
+			ville,
+			meteo
+		], joueur) : void 0;
+		return repondre({
+			jeton: `${course}.${await this.signer(course)}`,
+			records
+		});
 	}
 	async publier(recu) {
 		const morceaux = String(recu.jeton ?? "").split(".");
@@ -2709,21 +2967,54 @@ var Classement = class {
 		const choisi = nettoyerNom(String(recu.nom ?? ""));
 		const avis = pseudo || !choisi ? void 0 : !nomAcceptable(choisi) ? "nom" : this.comptes.pseudoPris(choisi) ? "pris" : void 0;
 		const nom = pseudo || (avis ? "" : choisi) || this.nomInvite(recu.joueur);
-		const deja = this.sql.exec("SELECT joueur FROM score WHERE course = ?", course).toArray()[0];
+		const deja = this.sql.exec("SELECT joueur FROM score WHERE course = ? UNION SELECT joueur FROM parcours WHERE course = ?", course, course).toArray()[0];
 		if (deja && deja.joueur !== recu.joueur) return repondre({ refus: "deja" }, 409);
-		if (deja) this.sql.exec("UPDATE score SET nom = ? WHERE course = ?", nom, course);
-		else this.sql.exec(`INSERT INTO score (saison, niveau, joueur, nom, score, metres, meteo, date, course) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (saison, niveau, joueur) DO UPDATE SET nom = excluded.nom, score = excluded.score, metres = excluded.metres,
-         meteo = excluded.meteo, date = excluded.date, course = excluded.course WHERE excluded.score > score.score`, saison, niveau, recu.joueur, nom, c.score, c.metres, c.meteo, Date.now(), course);
-		this.sql.exec(`DELETE FROM score WHERE saison = ? AND niveau = ? AND joueur NOT IN
-        (SELECT joueur FROM score WHERE saison = ? AND niveau = ? ORDER BY score DESC, date LIMIT ?)`, saison, niveau, saison, niveau, REGLES_CLASSEMENT.gardees);
+		const rue = estVille(recu.ville) ? [
+			saison,
+			niveau,
+			recu.ville,
+			c.meteo
+		] : null;
+		if (deja) {
+			this.sql.exec("UPDATE score SET nom = ? WHERE course = ?", nom, course);
+			this.sql.exec("UPDATE parcours SET nom = ? WHERE course = ?", nom, course);
+		} else {
+			this.sql.exec(`INSERT INTO score (saison, niveau, joueur, nom, score, metres, meteo, date, course) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (saison, niveau, joueur) DO UPDATE SET nom = excluded.nom, score = excluded.score, metres = excluded.metres,
+           meteo = excluded.meteo, date = excluded.date, course = excluded.course WHERE excluded.score > score.score`, saison, niveau, recu.joueur, nom, c.score, c.metres, c.meteo, Date.now(), course);
+			this.sql.exec(`DELETE FROM score WHERE saison = ? AND niveau = ? AND joueur NOT IN
+          (SELECT joueur FROM score WHERE saison = ? AND niveau = ? ORDER BY score DESC, date LIMIT ?)`, saison, niveau, saison, niveau, REGLES_CLASSEMENT.gardees);
+			if (rue) {
+				this.sql.exec(`INSERT INTO parcours (saison, niveau, ville, meteo, joueur, nom, score, metres, date, course) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (saison, niveau, ville, meteo, joueur) DO UPDATE SET nom = excluded.nom, score = excluded.score,
+             metres = excluded.metres, date = excluded.date, course = excluded.course WHERE excluded.score > parcours.score`, ...rue, recu.joueur, nom, c.score, c.metres, Date.now(), course);
+				this.sql.exec(`DELETE FROM parcours WHERE ${CETTE_RUE} AND joueur NOT IN
+            (SELECT joueur FROM parcours WHERE ${CETTE_RUE} ORDER BY score DESC, date LIMIT ?)`, ...rue, ...rue, REGLES_CLASSEMENT.gardees);
+			}
+		}
 		const rang = this.sql.exec("SELECT joueur FROM score WHERE saison = ? AND niveau = ? ORDER BY score DESC, date", saison, niveau).toArray().findIndex((l) => l.joueur === recu.joueur);
 		return repondre({
 			rang: rang < 0 ? null : rang,
 			nom,
 			avis,
-			tableau: this.tableau(saison, niveau)
+			tableau: this.tableau(saison, niveau),
+			records: rue ? this.records(rue, recu.joueur) : void 0
 		});
+	}
+	/** Les premiers de cette ville, par ce temps et à ce niveau, et la place de ce joueur. */
+	records(rue, joueur) {
+		const lignes = this.sql.exec(`SELECT joueur, nom, score FROM parcours WHERE ${CETTE_RUE} ORDER BY score DESC, date`, ...rue).toArray();
+		const rang = lignes.findIndex((l) => l.joueur === joueur);
+		return {
+			podium: lignes.slice(0, REGLES_CLASSEMENT.podium).map((l) => ({
+				nom: nomAcceptable(String(l.nom)) ? l.nom : "",
+				score: l.score
+			})),
+			moi: rang < 0 ? null : {
+				rang,
+				score: lignes[rang].score
+			}
+		};
 	}
 	/** « Invité 1234 » : toujours le même pour un appareil, sans rien dire de lui. */
 	nomInvite(joueur) {
