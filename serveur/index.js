@@ -1477,7 +1477,18 @@ var PACKS = [{
 	prixEssai: 1.99
 }];
 var OFFRES = [...CONFETTIS, ...PACKS];
-var offre = (id) => OFFRES.find((o) => o.id === id);
+/**
+* Pour essayer toute la boutique sans payer (demande de Guigz, 27 décembre, conception §23.63) : des confettis à dépenser et un
+* pack à porter. Jamais en vente : il n'arrive que par un code promo.
+*/
+var KIT_TESTEUR = {
+	id: "kit_testeur",
+	nom: "Kit du testeur",
+	confettis: 1100,
+	articles: PACKS[0].articles,
+	prixEssai: 0
+};
+var offre = (id) => [...OFFRES, KIT_TESTEUR].find((o) => o.id === id);
 var rachetable = (o) => "confettis" in o;
 // src/serveur/google-play.ts
 var JETONS = "https://oauth2.googleapis.com/token";
@@ -1594,12 +1605,24 @@ var Achats = class {
 	}
 	lister(compte) {
 		return {
-			corps: { achats: this.sql.exec("SELECT cle, produit FROM achat WHERE compte = ? ORDER BY date", compte).toArray().map((l) => ({
-				id: numeroAchat(l.cle),
-				produit: l.produit
-			})) },
+			corps: {
+				achats: this.sql.exec("SELECT cle, produit FROM achat WHERE compte = ? ORDER BY date", compte).toArray().map((l) => ({
+					id: numeroAchat(l.cle),
+					produit: l.produit
+				})),
+				caisse: this.caisse(compte)
+			},
 			status: 200
 		};
+	}
+	/**
+	* Pendant le test fermé, la vraie fenêtre de Google ne s'ouvre qu'à ceux qui ont utilisé un code de testeur : tout autre joueur
+	* de la même version y serait débité.
+	*/
+	caisse(compte) {
+		if (!this.play.ouvert) return "fermee";
+		if (this.play.reel) return "ouverte";
+		return this.sql.exec("SELECT 1 AS oui FROM achat WHERE compte = ? AND produit = ? AND essai = ?", compte, KIT_TESTEUR.id, 2).toArray().length ? "essai" : "fermee";
 	}
 	/** Contrôle un achat chez Google, l'enregistre, puis le confirme. Le même envoi peut être refait sans risque. */
 	async enregistrer(compte, produit, jeton) {
