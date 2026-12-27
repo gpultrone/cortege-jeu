@@ -220,6 +220,55 @@ var REGLES_COURSE = {
 		ecartCorps: .62,
 		vitessePlongeon: 2.6
 	},
+	/** Murs où rebondir et balcons (27 décembre, murs.ts, §23.58).
+	* `portee` : distance au bord de la chaussée (couloirs) d'où il peut sauter contre le mur ; `memoire` : un saut demandé un peu trop tôt en vol
+	* compte encore (s) ; `approche` : le trottoir se ferme cette distance (m) avant. `elan` : hauteur gagnée (m), en plus de celle du départ, qui
+	* ne compte que jusqu'à `departMax` ; `vitesse` : en travers (couloirs/s). Balcon : hauteur `sol` (m), attrapé jusqu'à `prise` mètres au-dessous,
+	* `hisser` secondes pour s'y poser, `placeBalcon` : où l'on court, `retombee` : où l'on revient (couloirs) ; il en descend au doigt
+	* (`gesteDescente` couloirs, geste oublié peu à peu : `oubliGeste` par pas), `elanFin` mètres avant le bout, ou dans le vide : durées `descente` (s).
+	* Série : temps au sol permis entre deux rebonds (s), foule par rang, tracts offerts par rang au-delà du premier. `prises` : ce qu'on attrape en
+	* l'air (m, couloirs, m). Le reste place les figures, en secondes de course : entrée avant le premier repère, écart entre deux repères, traversée
+	* d'un mur à l'autre, mur après le dernier repère, balcon (et sa longueur minimale, m), vide entre deux, début du balcon après le repère. */
+	murs: {
+		actif: true,
+		essai: false,
+		portee: .42,
+		memoire: .3,
+		approche: 12,
+		elan: 2.5,
+		departMax: 2.4,
+		vitesse: 5.2,
+		sol: 2.75,
+		prise: 1.3,
+		hisser: .2,
+		placeBalcon: 2.2,
+		retombee: 1.2,
+		gesteDescente: .35,
+		oubliGeste: .85,
+		elanFin: 1,
+		descente: {
+			saute: .95,
+			tombe: .65,
+			elan: .9
+		},
+		delaiSerie: 1.6,
+		fouleSerie: 2,
+		tractsSerie: 2,
+		prises: {
+			long: 2.6,
+			travers: .8,
+			haut: 1.2
+		},
+		entree: .75,
+		pas: .58,
+		traversee: .58,
+		apres: 1.3,
+		balcon: 1.35,
+		balconMin: 14,
+		vide: .36,
+		avantBalcon: .35,
+		apresMatelas: .95
+	},
 	/** Hauteur (m) à avoir pour passer au-dessus d'une barrière : plus que dans les couloirs, pour ne pas la traverser à l'image. */
 	hauteurBarriereLibre: .8,
 	/** Agents touchés : en tombant, ils sont repoussés devant le héros et sur le côté, jamais traversés (22 décembre).
@@ -323,6 +372,42 @@ var REGLES_COURSE = {
 	/** Pluie (§23.16) : part des agents qui dérapent en chargeant, et distance au héros (m) où ils tombent. */
 	chanceDerapage: 0,
 	distanceDerapage: 12,
+	/** Neige et pluie (§23.57, intemperies.ts) : ouverts par la météo. `essaiIntemperies` : rue d'essai (option de test
+	* `?intemperies=essai`), les écarts sont alors multipliés par `partEssaiIntemperies`. */
+	intemperies: true,
+	neigeLanceurs: false,
+	pluieFlaques: false,
+	essaiIntemperies: false,
+	partEssaiIntemperies: .35,
+	/** Lanceurs de boules de neige : le premier (m), écart de `ecart` à deux fois `ecart` (m), place sur le trottoir (couloirs), distance où l'on
+	* cherche un endroit calme (m), sans obstacle de `calmeAvant` à `calmeApres` (m), ni véhicule jusqu'à lui ; bras levé `elan` secondes, vol de `vol` secondes, arrivée
+	* `devant` mètres avant lui : plus près, le trottoir sort de l'écran d'un téléphone et on ne verrait pas qui lance. Hauteur de départ et cloche (m). Touché à moins de `prise` couloirs et `priseLong` mètres, sauf en
+	* glissant ou au-dessus de `hauteurEvitee` (m) ; part du trébuchement normal. */
+	lanceurs: {
+		premier: 90,
+		ecart: 48,
+		place: 2.2,
+		recherche: 30,
+		calmeAvant: 24,
+		calmeApres: -10,
+		elan: .65,
+		vol: .9,
+		devant: 16,
+		hauteur: 1.15,
+		cloche: 1.1,
+		prise: .3,
+		priseLong: 1.6,
+		hauteurEvitee: .7,
+		partTrebuche: .6
+	},
+	/** Flaques : la première (m), écart moyen (m), longueur (m) et demi-largeur (couloirs) de la plus petite à la plus grande, hauteur (m) des pieds qui l'évite. */
+	flaques: {
+		premiere: 40,
+		ecart: 26,
+		long: [1.8, 3.4],
+		demi: [.28, .5],
+		hauteurEvitee: .12
+	},
 	/** Patrouille : suit le héros à partir de porteePatrouille mètres, se fixe à distanceFixe (de quoi feinter). */
 	porteePatrouille: 60,
 	distanceFixe: 17,
@@ -385,7 +470,7 @@ var REGLES_COURSE = {
 * Effet de chaque météo sur la course (§23.16), en facteurs des règles ci-dessus (1 = inchangé) : allure du héros,
 * vitesse en travers, adhérence (accélération en travers), durée de la glissade, durée de la poursuite après un choc,
 * vitesse des agents, distance où ils voient le héros, points des tracts et des frôlements. `derapage` : part des
-* agents qui tombent tout seuls. Le beau temps est la référence.
+* agents qui tombent tout seuls ; `lanceurs` et `flaques` : ce que ce temps ajoute dans la rue. Le beau temps est la référence.
 */
 var BEAU_TEMPS = {
 	allure: 1,
@@ -397,7 +482,9 @@ var BEAU_TEMPS = {
 	vueAgents: 1,
 	tracts: 1,
 	frolements: 1,
-	derapage: 0
+	derapage: 0,
+	lanceurs: false,
+	flaques: false
 };
 ({ ...BEAU_TEMPS }), { ...BEAU_TEMPS }, { ...BEAU_TEMPS }, { ...BEAU_TEMPS };
 var NIVEAUX_COURSE = {
@@ -480,6 +567,21 @@ var REGLES_COMPTE = {
 	tailleSauvegarde: 2e4,
 	/** Lettres et chiffres d'un pseudo, au moins ; au plus, la longueur d'un nom du tableau des scores. */
 	pseudoMin: 3
+};
+/** Codes promo (conception §23.55). */
+var REGLES_CODES = {
+	/** Lettres d'un code tiré au sort : 8 parmi 31, soit 850 milliards de codes possibles. */
+	longueur: 8,
+	motMin: 4,
+	motMax: 20,
+	nomMax: 40,
+	nombreMax: 200,
+	usagesMax: 1e4,
+	joursMax: 365,
+	/** Codes faux acceptés par compte et par heure. */
+	essaisParHeure: 10,
+	/** Lots montrés dans le tableau de bord. */
+	lotsMontres: 30
 };
 /** Modèles 3D sous licence, servis par le serveur du classement (conception §23.35). */
 var REGLES_MODELES = {
@@ -1457,8 +1559,8 @@ var GooglePlay = class {
 };
 // src/serveur/achats.ts
 /** Numéro d'achat donné au jeu : le début de l'empreinte du jeton. */
-var numero = (cle) => String(cle).slice(0, 16);
-var refuser$2 = (refus, status) => ({
+var numeroAchat = (cle) => String(cle).slice(0, 16);
+var refuser$3 = (refus, status) => ({
 	corps: { refus },
 	status
 });
@@ -1476,7 +1578,7 @@ var Achats = class {
 	lister(compte) {
 		return {
 			corps: { achats: this.sql.exec("SELECT cle, produit FROM achat WHERE compte = ? ORDER BY date", compte).toArray().map((l) => ({
-				id: numero(l.cle),
+				id: numeroAchat(l.cle),
 				produit: l.produit
 			})) },
 			status: 200
@@ -1484,36 +1586,650 @@ var Achats = class {
 	}
 	/** Contrôle un achat chez Google, l'enregistre, puis le confirme. Le même envoi peut être refait sans risque. */
 	async enregistrer(compte, produit, jeton) {
-		if (!this.play.ouvert) return refuser$2("indisponible", 503);
+		if (!this.play.ouvert) return refuser$3("indisponible", 503);
 		const o = typeof produit === "string" ? offre(produit) : void 0;
-		if (!o || typeof jeton !== "string" || !jeton || jeton.length > 1e3) return refuser$2("illisible", 400);
+		if (!o || typeof jeton !== "string" || !jeton || jeton.length > 1e3) return refuser$3("illisible", 400);
 		const cle = await this.signer(`achat:${jeton}`);
 		let achat;
 		try {
 			achat = await this.play.lire(jeton, rachetable(o));
 		} catch {
-			return refuser$2("google", 502);
+			return refuser$3("google", 502);
 		}
-		if (!achat || achat.etat === "annule" || !achat.produits.includes(o.id)) return refuser$2("achat", 403);
-		if (achat.compte !== compte) return refuser$2("autre-compte", 403);
-		if (achat.etat === "attente") return refuser$2("attente", 409);
-		if (!achat.essai && !this.play.reel) return refuser$2("ferme", 403);
+		if (!achat || achat.etat === "annule" || !achat.produits.includes(o.id)) return refuser$3("achat", 403);
+		if (achat.compte !== compte) return refuser$3("autre-compte", 403);
+		if (achat.etat === "attente") return refuser$3("attente", 409);
+		if (!achat.essai && !this.play.reel) return refuser$3("ferme", 403);
 		this.sql.exec("INSERT OR IGNORE INTO achat VALUES (?, ?, ?, ?, ?)", cle, compte, o.id, achat.essai ? 1 : 0, Date.now());
 		if (!achat.confirme) try {
 			await this.play.confirmer(o.id, jeton, rachetable(o));
 		} catch {
-			return refuser$2("google", 502);
+			return refuser$3("google", 502);
 		}
 		return {
 			corps: {
 				fait: true,
-				id: numero(cle)
+				id: numeroAchat(cle)
 			},
 			status: 200
 		};
 	}
 	oublier(compte) {
 		this.sql.exec("DELETE FROM achat WHERE compte = ?", compte);
+	}
+};
+// src/engine/achats/codes.ts
+/** Ni 0, O, 1, I ou L : on les confond en recopiant. */
+var LETTRES = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+/** « beta-2027 » et « BETA 2027 » sont le même code. */
+var normaliserCode = (brut) => (typeof brut === "string" ? brut.slice(0, 60) : "").normalize("NFD").toUpperCase().replace(/[^A-Z0-9]/g, "");
+/** « K7MP-X2RT ». `octets` vient d'un vrai hasard : un code ne doit pas se deviner. */
+function tirerCode(octets) {
+	let c = "";
+	while (c.length < REGLES_CODES.longueur) {
+		const o = octets();
+		if (o < 248) c += LETTRES[o % 31];
+	}
+	return `${c.slice(0, 4)}-${c.slice(4)}`;
+}
+var dans = (n, max) => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= max;
+/** Demande vérifiée, ou null si elle ne tient pas debout. */
+function relireLot(brut) {
+	const b = brut && typeof brut === "object" ? brut : {};
+	const nom = typeof b.nom === "string" ? b.nom.trim().slice(0, REGLES_CODES.nomMax) : "";
+	const mot = normaliserCode(b.mot);
+	if (!nom || typeof b.produit !== "string" || !offre(b.produit)) return null;
+	if (mot && (mot.length < REGLES_CODES.motMin || mot.length > REGLES_CODES.motMax)) return null;
+	const nombre = mot ? 1 : b.nombre;
+	if (!dans(nombre, REGLES_CODES.nombreMax) || !dans(b.usages, REGLES_CODES.usagesMax) || !dans(b.jours, REGLES_CODES.joursMax)) return null;
+	return {
+		nom,
+		produit: b.produit,
+		nombre,
+		usages: b.usages,
+		jours: b.jours,
+		mot
+	};
+}
+/** Pourquoi ce code ne marche pas pour ce joueur, ou null. Un lot ne sert qu'une fois par compte et par appareil. */
+function refusCode(lot, deja, maintenant) {
+	if (!lot) return "code";
+	if (lot.arrete) return "arrete";
+	if (lot.expire <= maintenant) return "expire";
+	if (deja.compte) return "compte";
+	if (deja.appareil) return "appareil";
+	return deja.utilises >= lot.usages ? "epuise" : null;
+}
+// src/engine/mesures/mesures.ts
+var UUID$1 = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+var CLE = /^[a-z0-9:-]{1,48}$/;
+var VERSION = /^[\w.-]{1,40}$/;
+var FINS = [
+	"arrestation",
+	"accueil",
+	"fermeture"
+];
+var APPAREILS = [
+	"iphone",
+	"ipad",
+	"android",
+	"ordinateur"
+];
+var objet = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : null;
+var nombre = (v, max, min = 0) => typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(max, Math.max(min, v))) : min;
+var cle = (v) => typeof v === "string" && CLE.test(v) ? v : "";
+var version = (v) => typeof v === "string" && VERSION.test(v) ? v : "inconnue";
+var appareil = (v) => APPAREILS.find((a) => a === v) ?? "ordinateur";
+/** Texte écrit ailleurs : borné, sans caractères de commande (les retours à la ligne restent). */
+var texte = (v, max) => typeof v === "string" ? v.replace(/[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, " ").trim().slice(0, max) : "";
+function comptes(v, max = 20) {
+	const r = {};
+	for (const [c, n] of Object.entries(objet(v) ?? {}).slice(0, max)) if (cle(c) && nombre(n, 9999) > 0) r[c] = nombre(n, 9999);
+	return r;
+}
+function relireCourse(v) {
+	const o = objet(v);
+	if (!o || typeof o.id !== "string" || !UUID$1.test(o.id)) return null;
+	if (typeof o.niveau !== "string" || !Object.hasOwn(NIVEAUX_COURSE, o.niveau)) return null;
+	const fin = FINS.find((f) => f === o.fin);
+	if (!fin) return null;
+	return {
+		id: o.id,
+		version: version(o.version),
+		appareil: appareil(o.appareil),
+		numero: nombre(o.numero, 1e6, 1),
+		niveau: o.niveau,
+		ville: cle(o.ville),
+		meteo: cle(o.meteo),
+		personnage: cle(o.personnage),
+		metres: nombre(o.metres, 1e6),
+		score: nombre(o.score, 1e7),
+		secondes: nombre(o.secondes, 1e5),
+		confettis: nombre(o.confettis, 1e6),
+		etape: nombre(o.etape, 99),
+		fin,
+		cause: fin === "arrestation" ? cle(o.cause) : "",
+		chocs: comptes(o.chocs),
+		gestes: comptes(o.gestes),
+		ips: nombre(o.ips, 240),
+		avis: o.avis === -1 || o.avis === 0 || o.avis === 1 ? o.avis : null
+	};
+}
+function relireVisite(v) {
+	const o = objet(v);
+	if (!o || typeof o.id !== "string" || !UUID$1.test(o.id)) return null;
+	return {
+		id: o.id,
+		version: version(o.version),
+		appareil: appareil(o.appareil),
+		premiereDuJour: o.premiereDuJour === true,
+		depuis: nombre(o.depuis, 400, -1),
+		atteint: nombre(o.atteint, 3),
+		courses: nombre(o.courses, 999),
+		secondes: nombre(o.secondes, 86400),
+		chargementMs: nombre(o.chargementMs, 6e5)
+	};
+}
+var liste = (v, max) => Array.isArray(v) ? v.slice(0, max) : [];
+function relireEnvoi(v) {
+	const o = objet(v) ?? {};
+	return {
+		visite: relireVisite(o.visite),
+		courses: liste(o.courses, 10).map(relireCourse).filter((c) => c !== null),
+		erreurs: liste(o.erreurs, REGLES_MESURES.erreursParVisite).map((e) => ({
+			message: texte(objet(e)?.message, 300),
+			pile: texte(objet(e)?.pile, 1200),
+			ecran: cle(objet(e)?.ecran)
+		})).filter((e) => e.message),
+		faits: comptes(o.faits, 40)
+	};
+}
+function relireIdee(v) {
+	const o = objet(v);
+	if (!o || typeof o.id !== "string" || !UUID$1.test(o.id)) return null;
+	const t = texte(o.texte, REGLES_MESURES.longueurIdee);
+	if (t.length < 3) return null;
+	return {
+		id: o.id,
+		sorte: o.sorte === "bug" ? "bug" : "idee",
+		texte: t,
+		version: version(o.version),
+		appareil: appareil(o.appareil)
+	};
+}
+/** Valeur sous laquelle se trouve la part `p` des nombres ; 0 s'il n'y en a pas. */
+function centile(nombres, p) {
+	if (!nombres.length) return 0;
+	const t = [...nombres].sort((a, b) => a - b);
+	const i = (t.length - 1) * p;
+	const bas = Math.floor(i);
+	return Math.round(t[bas] + (t[Math.ceil(i)] - t[bas]) * (i - bas));
+}
+var mediane = (n) => centile(n, .5);
+var part = (n, total) => total ? n / total : 0;
+function jourPlus(jour, n) {
+	const d = /* @__PURE__ */ new Date(`${jour}T12:00:00Z`);
+	d.setUTCDate(d.getUTCDate() + n);
+	return d.toISOString().slice(0, 10);
+}
+function grouper(courses, de) {
+	const g = /* @__PURE__ */ new Map();
+	for (const c of courses) {
+		const l = g.get(de(c));
+		if (l) l.push(c);
+		else g.set(de(c), [c]);
+	}
+	return [...g].map(([k, l]) => resumerGroupe(k, l)).sort((a, b) => b.courses - a.courses);
+}
+function resumerGroupe(k, l) {
+	const scores = l.map((c) => c.score);
+	return {
+		cle: k,
+		courses: l.length,
+		metres: mediane(l.map((c) => c.metres)),
+		score: mediane(scores),
+		scoreQuart: centile(scores, .75),
+		scoreDixieme: centile(scores, .9),
+		courtes: part(l.filter(courte).length, l.length),
+		ips: mediane(l.filter((c) => c.ips > 0).map((c) => c.ips))
+	};
+}
+var courte = (c) => c.fin === "arrestation" && c.metres < REGLES_MESURES.courseCourte;
+var tranchesExperience = [
+	{
+		cle: "1",
+		max: 1
+	},
+	{
+		cle: "2-3",
+		max: 3
+	},
+	{
+		cle: "4-10",
+		max: 10
+	},
+	{
+		cle: "11+",
+		max: 1e400
+	}
+];
+/** `aujourdhui` et `nbJours` donnent la période ; les lignes hors période sont ignorées. */
+function resumer(toutesCourses, toutesVisites, faits, aujourdhui, nbJours) {
+	const premier = jourPlus(aujourdhui, 1 - nbJours);
+	const dedans = (l) => l.jour >= premier && l.jour <= aujourdhui;
+	const courses = toutesCourses.filter(dedans);
+	const visites = toutesVisites.filter(dedans);
+	const jours = Array.from({ length: nbJours }, (_, i) => ({
+		jour: jourPlus(premier, i),
+		joueurs: 0,
+		nouveaux: 0,
+		courses: 0
+	}));
+	const parJour = new Map(jours.map((j) => [j.jour, j]));
+	for (const c of courses) parJour.get(c.jour).courses++;
+	for (const v of visites) {
+		if (!v.premiereDuJour) continue;
+		parJour.get(v.jour).joueurs++;
+		if (v.depuis === 0) parJour.get(v.jour).nouveaux++;
+	}
+	/** Nouveaux joueurs dont le jour de retour est déjà passé en entier, et ceux qui sont revenus ce jour-là. */
+	const retour = (n) => {
+		let attendus = 0;
+		let revenus = 0;
+		for (const j of jours) if (jourPlus(j.jour, n) < aujourdhui) attendus += j.nouveaux;
+		for (const v of visites) if (v.premiereDuJour && v.depuis === n && v.jour < aujourdhui && jourPlus(v.jour, -n) >= premier) revenus++;
+		return attendus ? Math.min(1, revenus / attendus) : null;
+	};
+	const debutants = visites.filter((v) => v.depuis === 0 && v.premiereDuJour);
+	const arrestations = courses.filter((c) => c.fin === "arrestation");
+	const distances = new Array(REGLES_MESURES.tranches).fill(0);
+	for (const c of arrestations) distances[Math.min(distances.length - 1, Math.floor(c.metres / REGLES_MESURES.tranche))]++;
+	const fins = {
+		arrestation: 0,
+		accueil: 0,
+		fermeture: 0
+	};
+	const causes = {};
+	const chocs = {};
+	const gestes = {};
+	const avis = Object.fromEntries(Object.keys(NIVEAUX_COURSE).map((n) => [n, [
+		0,
+		0,
+		0
+	]]));
+	for (const c of courses) {
+		fins[c.fin]++;
+		if (c.cause) causes[c.cause] = (causes[c.cause] ?? 0) + 1;
+		for (const [k, n] of Object.entries(c.chocs)) chocs[k] = (chocs[k] ?? 0) + n;
+		for (const k of Object.keys(c.gestes)) gestes[k] = (gestes[k] ?? 0) + 1;
+		if (c.avis !== null) avis[c.niveau][c.avis + 1]++;
+	}
+	const actifs = visites.filter((v) => v.courses > 0);
+	const joursVecus = jours.filter((j) => j.joueurs > 0).length;
+	const r = {
+		jours,
+		courses: courses.length,
+		nouveaux: jours.reduce((s, j) => s + j.nouveaux, 0),
+		joueursParJour: joursVecus ? jours.reduce((s, j) => s + j.joueurs, 0) / joursVecus : 0,
+		coursesParVisite: actifs.length ? actifs.reduce((s, v) => s + v.courses, 0) / actifs.length : 0,
+		metres: mediane(courses.map((c) => c.metres)),
+		secondes: mediane(courses.map((c) => c.secondes)),
+		chargementMs: mediane(visites.filter((v) => v.chargementMs > 0).map((v) => v.chargementMs)),
+		retour1: retour(1),
+		retour7: retour(7),
+		entonnoir: [
+			debutants.length,
+			...[
+				1,
+				2,
+				3
+			].map((n) => debutants.filter((v) => v.atteint >= n).length),
+			debutants.filter((v) => v.courses >= 2).length
+		],
+		distances,
+		fins,
+		causes,
+		chocs,
+		gestes,
+		avis,
+		experience: tranchesExperience.map((t, i) => resumerGroupe(t.cle, courses.filter((c) => c.numero <= t.max && c.numero > (tranchesExperience[i - 1]?.max ?? 0)))),
+		niveaux: grouper(courses, (c) => c.niveau),
+		villes: grouper(courses, (c) => c.ville),
+		meteos: grouper(courses, (c) => c.meteo),
+		personnages: grouper(courses, (c) => c.personnage),
+		appareils: grouper(courses, (c) => c.appareil),
+		versions: grouper(courses, (c) => c.version).sort((a, b) => b.cle.localeCompare(a.cle)).slice(0, 6),
+		faits
+	};
+	return {
+		...r,
+		constats: constater(r, courses)
+	};
+}
+/** Ce que les chiffres disent, en clair. Rien n'est affirmé avant `minimum` cas. */
+function constater(r, courses) {
+	const g = REGLES_MESURES;
+	const c = [];
+	const pc = (x) => `${Math.round(x * 100)}\u00a0%`;
+	if (r.courses < g.minimum) return [{
+		ton: "info",
+		texte: `Encore trop peu de courses pour conclure (${r.courses} sur ${g.minimum}).`
+	}];
+	const premieres = r.experience[0];
+	if (premieres.courses >= g.minimum) {
+		if (premieres.courtes > g.partCourtesHaute) c.push({
+			ton: "attention",
+			texte: `Trop dur au début : ${pc(premieres.courtes)} des premières courses s’arrêtent avant ${g.courseCourte} m.`
+		});
+		else c.push({
+			ton: "bien",
+			texte: `Le début se passe bien : une première course va jusqu’à ${premieres.metres} m en général.`
+		});
+	}
+	for (const [niveau, [facile, bien, dur]] of Object.entries(r.avis)) {
+		const n = facile + bien + dur;
+		if (n < g.minimum) continue;
+		if (part(dur, n) > g.partAvisHaute) c.push({
+			ton: "attention",
+			texte: `${pc(part(dur, n))} des joueurs trouvent « ${niveau} » trop dur.`
+		});
+		if (part(facile, n) > g.partAvisHaute) c.push({
+			ton: "attention",
+			texte: `${pc(part(facile, n))} des joueurs trouvent « ${niveau} » trop facile.`
+		});
+	}
+	const [pire] = Object.entries(r.causes).sort((a, b) => b[1] - a[1]);
+	if (pire && r.fins.arrestation >= g.minimum && pire[1] / r.fins.arrestation > g.partCauseHaute) c.push({
+		ton: "attention",
+		texte: `Une seule cause domine : « ${nomCause(pire[0])} » finit ${pc(pire[1] / r.fins.arrestation)} des courses.`
+	});
+	const [, demandes, courus] = r.entonnoir;
+	if (demandes >= g.minimum && 1 - courus / demandes > g.partPerduesChargement) c.push({
+		ton: "attention",
+		texte: `${pc(1 - courus / demandes)} des nouveaux partent pendant le chargement.`
+	});
+	const mesurees = courses.filter((x) => x.ips > 0);
+	const lentes = mesurees.filter((x) => x.ips < g.ipsBasse).length;
+	if (mesurees.length >= g.minimum && lentes / mesurees.length > g.partLentesHaute) c.push({
+		ton: "attention",
+		texte: `Le jeu rame : ${pc(lentes / mesurees.length)} des courses sont sous ${g.ipsBasse} images par seconde.`
+	});
+	if (r.retour1 !== null && r.nouveaux >= g.minimum) c.push(r.retour1 < g.retourBas ? {
+		ton: "attention",
+		texte: `Peu de nouveaux joueurs reviennent le lendemain (${pc(r.retour1)}).`
+	} : {
+		ton: "bien",
+		texte: `${pc(r.retour1)} des nouveaux joueurs reviennent le lendemain.`
+	});
+	return c;
+}
+var CAUSES = {
+	agent: "Agent qui charge",
+	patrouille: "Patrouille",
+	cordon: "Cordon",
+	cache: "Agent caché derrière un véhicule",
+	grimpe: "Tiré en bas d’un fourgon",
+	barriere: "Barrière",
+	piano: "Piano",
+	remorque: "Remorque",
+	camion: "Camion",
+	travers: "Véhicule en travers",
+	separation: "File de barrières",
+	plots: "Plots",
+	canards: "Canards",
+	meule: "Meule de fromage",
+	chute: "Piano tombé",
+	horloge: "Horloge",
+	trottoir: "Objet du trottoir"
+};
+var nomCause = (c) => CAUSES[c] ?? c;
+// src/serveur/mesures.ts
+var ok$1 = (corps) => ({
+	corps,
+	status: 200
+});
+var refuser$2 = (refus, status) => ({
+	corps: { refus },
+	status
+});
+var ETATS_IDEE = [
+	"nouvelle",
+	"retenue",
+	"faite",
+	"ecartee"
+];
+var JOURS = [
+	1,
+	7,
+	30,
+	90
+];
+var PARIS = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
+var jourParis = () => PARIS.format(Date.now());
+var CarnetMesures = class {
+	sql;
+	empreinteCle;
+	/** Écritures du jour ; recomptées à peu près au réveil de la base. */
+	jour = "";
+	ecritures = 0;
+	constructor(sql, empreinteCle) {
+		this.sql = sql;
+		this.empreinteCle = empreinteCle;
+		for (const t of [
+			"course (id TEXT PRIMARY KEY, jour TEXT NOT NULL, donnees TEXT NOT NULL)",
+			"visite (id TEXT PRIMARY KEY, jour TEXT NOT NULL, donnees TEXT NOT NULL)",
+			"fait (jour TEXT NOT NULL, quoi TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (jour, quoi))",
+			"erreur (cle TEXT PRIMARY KEY, message TEXT NOT NULL, pile TEXT NOT NULL, ecran TEXT NOT NULL, version TEXT NOT NULL, appareil TEXT NOT NULL, premiere TEXT NOT NULL, derniere TEXT NOT NULL, n INTEGER NOT NULL, reglee INTEGER NOT NULL)",
+			"idee (id TEXT PRIMARY KEY, jour TEXT NOT NULL, sorte TEXT NOT NULL, texte TEXT NOT NULL, version TEXT NOT NULL, appareil TEXT NOT NULL, etat TEXT NOT NULL)"
+		]) sql.exec(`CREATE TABLE IF NOT EXISTS ${t}`);
+		for (const t of [
+			"course",
+			"visite",
+			"idee"
+		]) sql.exec(`CREATE INDEX IF NOT EXISTS ${t}_jour ON ${t} (jour)`);
+	}
+	async traiter(action, recu) {
+		this.changerDeJour();
+		if (action === "") return this.noter(recu);
+		if (action === "idee") return this.garderIdee(recu);
+		if (action !== "tableau" && action !== "ranger") return refuser$2("inconnu", 404);
+		if (!this.empreinteCle || await empreinte(String(recu.cle ?? "")) !== this.empreinteCle) return refuser$2("cle", 403);
+		return action === "tableau" ? this.tableau(recu) : this.ranger(recu);
+	}
+	compter(sorte, jour) {
+		return Number(this.sql.exec(`SELECT COUNT(*) AS n FROM ${sorte} WHERE jour = ?`, jour).toArray()[0].n);
+	}
+	changerDeJour() {
+		const jour = jourParis();
+		if (jour === this.jour) return;
+		this.jour = jour;
+		this.ecritures = (this.compter("course", jour) + this.compter("visite", jour)) * 4;
+		const limite = jourPlus(jour, -REGLES_MESURES.conserver);
+		for (const t of [
+			"course",
+			"visite",
+			"fait",
+			"idee"
+		]) this.sql.exec(`DELETE FROM ${t} WHERE jour < ?`, limite);
+		this.sql.exec("DELETE FROM erreur WHERE derniere < ?", jourPlus(jour, -REGLES_MESURES.oublierErreur));
+	}
+	/** Réserve des écritures ; faux quand la part du jour est épuisée : on perd des mesures, jamais un score ni un compte. */
+	permis(n) {
+		if (this.ecritures + n > REGLES_MESURES.ecrituresParJour) return false;
+		this.ecritures += n;
+		return true;
+	}
+	noter(recu) {
+		const e = relireEnvoi(recu);
+		const { version = "inconnue", appareil = "ordinateur" } = e.visite ?? {};
+		const garder = (table, l) => {
+			const { id, ...donnees } = l;
+			if (this.permis(2)) this.sql.exec(`INSERT INTO ${table} VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET donnees = excluded.donnees`, id, this.jour, JSON.stringify(donnees));
+		};
+		if (e.visite) garder("visite", e.visite);
+		for (const c of e.courses) garder("course", c);
+		for (const [quoi, n] of Object.entries(e.faits)) if (this.permis(1)) this.sql.exec("INSERT INTO fait VALUES (?, ?, ?) ON CONFLICT (jour, quoi) DO UPDATE SET n = n + excluded.n", this.jour, quoi, n);
+		for (const b of e.erreurs) {
+			const cle = b.message.replace(/\d+/g, "#").slice(0, 160);
+			if (!(this.sql.exec("SELECT 1 AS vu FROM erreur WHERE cle = ?", cle).toArray().length > 0) && Number(this.sql.exec("SELECT COUNT(*) AS n FROM erreur").toArray()[0].n) >= REGLES_MESURES.erreursGardees) continue;
+			if (!this.permis(1)) continue;
+			this.sql.exec(`INSERT INTO erreur VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0) ON CONFLICT (cle) DO UPDATE SET n = n + 1, derniere = excluded.derniere, pile = excluded.pile, ecran = excluded.ecran,
+          appareil = excluded.appareil, reglee = CASE WHEN version = excluded.version THEN reglee ELSE 0 END, version = excluded.version`, cle, b.message, b.pile, b.ecran, version, appareil, this.jour, this.jour);
+		}
+		return ok$1({ fait: true });
+	}
+	garderIdee(recu) {
+		const i = relireIdee(recu);
+		if (!i) return refuser$2("illisible", 400);
+		if (this.compter("idee", this.jour) >= REGLES_MESURES.ideesParJour || !this.permis(2)) return refuser$2("plein", 429);
+		this.sql.exec("INSERT OR IGNORE INTO idee VALUES (?, ?, ?, ?, ?, ?, 'nouvelle')", i.id, this.jour, i.sorte, i.texte, i.version, i.appareil);
+		return ok$1({ fait: true });
+	}
+	tableau(recu) {
+		const jours = JOURS.find((j) => j === recu.jours) ?? 7;
+		const depuis = jourPlus(this.jour, 1 - jours);
+		const lire = (table) => this.sql.exec(`SELECT jour, donnees FROM ${table} WHERE jour >= ? ORDER BY jour DESC LIMIT ?`, depuis, REGLES_MESURES.lignesLues).toArray().map((l) => ({
+			...JSON.parse(String(l.donnees)),
+			jour: l.jour
+		}));
+		const faits = Object.fromEntries(this.sql.exec("SELECT quoi, SUM(n) AS n FROM fait WHERE jour >= ? GROUP BY quoi", depuis).toArray().map((l) => [String(l.quoi), Number(l.n)]));
+		const courses = lire("course");
+		const visites = lire("visite");
+		return ok$1({
+			resume: resumer(courses, visites, faits, this.jour, jours),
+			partiel: courses.length >= REGLES_MESURES.lignesLues || visites.length >= REGLES_MESURES.lignesLues || this.ecritures + 4 > REGLES_MESURES.ecrituresParJour,
+			erreurs: this.sql.exec("SELECT * FROM erreur ORDER BY reglee, derniere DESC, n DESC LIMIT 50").toArray(),
+			idees: this.sql.exec("SELECT * FROM idee ORDER BY etat <> 'nouvelle', jour DESC, rowid DESC LIMIT 200").toArray()
+		});
+	}
+	ranger({ quoi, id, etat }) {
+		if (typeof id !== "string") return refuser$2("illisible", 400);
+		if (quoi === "erreur") this.sql.exec("UPDATE erreur SET reglee = ? WHERE cle = ?", etat === "reglee" ? 1 : 0, id);
+		else if (quoi === "idee" && ETATS_IDEE.some((e) => e === etat)) this.sql.exec("UPDATE idee SET etat = ? WHERE id = ?", String(etat), id);
+		else return refuser$2("illisible", 400);
+		return ok$1({ fait: true });
+	}
+};
+async function empreinte(texte) {
+	const o = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texte));
+	return [...new Uint8Array(o)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+// src/serveur/codes.ts
+var refuser$1 = (refus, status) => ({
+	corps: { refus },
+	status
+});
+var JOUR$1 = 864e5;
+var HEURE = 36e5;
+var hasard = () => crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(1))[0];
+var Codes = class {
+	sql;
+	empreinteCle;
+	signer;
+	/** Codes faux essayés par compte dans l'heure, en mémoire : on ne devine pas un code en les essayant tous. */
+	rates = /* @__PURE__ */ new Map();
+	heure = 0;
+	constructor(sql, empreinteCle, signer) {
+		this.sql = sql;
+		this.empreinteCle = empreinteCle;
+		this.signer = signer;
+		for (const t of [
+			"lot_codes (id TEXT PRIMARY KEY, nom TEXT NOT NULL, produit TEXT NOT NULL, usages INTEGER NOT NULL, cree INTEGER NOT NULL, expire INTEGER NOT NULL, arrete INTEGER NOT NULL)",
+			"code (cle TEXT PRIMARY KEY, lot TEXT NOT NULL, affiche TEXT NOT NULL)",
+			"usage_code (code TEXT NOT NULL, lot TEXT NOT NULL, compte TEXT NOT NULL, appareil TEXT NOT NULL, achat TEXT NOT NULL, date INTEGER NOT NULL)"
+		]) sql.exec(`CREATE TABLE IF NOT EXISTS ${t}`);
+		sql.exec("CREATE INDEX IF NOT EXISTS code_lot ON code (lot)");
+		sql.exec("CREATE INDEX IF NOT EXISTS usage_code_lot ON usage_code (lot)");
+	}
+	async utiliser(compte, brut, appareilRecu) {
+		if (typeof appareilRecu !== "string" || !/^[0-9a-f-]{36}$/.test(appareilRecu)) return refuser$1("illisible", 400);
+		const maintenant = Date.now();
+		if (Math.floor(maintenant / HEURE) !== this.heure) {
+			this.heure = Math.floor(maintenant / HEURE);
+			this.rates.clear();
+			this.oublierAppareils(maintenant);
+		}
+		if ((this.rates.get(compte) ?? 0) >= REGLES_CODES.essaisParHeure) return refuser$1("attends", 429);
+		const code = normaliserCode(brut);
+		const appareil = await this.signer(`appareil:${appareilRecu}`);
+		const achat = await this.signer(`code:${code}:${compte}`);
+		const lot = this.sql.exec("SELECT l.* FROM code c JOIN lot_codes l ON l.id = c.lot WHERE c.cle = ?", code).toArray()[0];
+		const usages = lot ? this.sql.exec("SELECT code, compte, appareil FROM usage_code WHERE lot = ? AND (code = ? OR compte = ? OR appareil = ?)", lot.id, code, compte, appareil).toArray() : [];
+		const deja = usages.some((u) => u.code === code && u.compte === compte);
+		if (!deja) {
+			const refus = refusCode(lot && {
+				usages: Number(lot.usages),
+				expire: Number(lot.expire),
+				arrete: !!lot.arrete
+			}, {
+				utilises: usages.filter((u) => u.code === code).length,
+				compte: usages.some((u) => u.compte === compte),
+				appareil: usages.some((u) => u.appareil === appareil)
+			}, maintenant);
+			if (refus) {
+				if (refus === "code") this.rates.set(compte, (this.rates.get(compte) ?? 0) + 1);
+				return refuser$1(refus, 403);
+			}
+			this.sql.exec("INSERT INTO usage_code VALUES (?, ?, ?, ?, ?, ?)", code, lot.id, compte, appareil, achat, maintenant);
+			this.sql.exec("INSERT OR IGNORE INTO achat VALUES (?, ?, ?, ?, ?)", achat, compte, lot.produit, 2, maintenant);
+		}
+		return {
+			corps: {
+				fait: true,
+				id: numeroAchat(achat),
+				produit: lot.produit,
+				deja
+			},
+			status: 200
+		};
+	}
+	/** Réservé à Guigz : même clé que son tableau de bord. */
+	async gerer(recu) {
+		if (!this.empreinteCle || await empreinte(String(recu.cle ?? "")) !== this.empreinteCle) return refuser$1("cle", 403);
+		const maintenant = Date.now();
+		this.oublierAppareils(maintenant);
+		if (recu.faire === "arreter") this.sql.exec("UPDATE lot_codes SET arrete = 1 WHERE id = ?", String(recu.lot));
+		else if (recu.faire === "creer") {
+			const d = relireLot(recu.lot);
+			if (!d) return refuser$1("illisible", 400);
+			const existe = (cle) => this.sql.exec("SELECT 1 AS pris FROM code WHERE cle = ?", cle).toArray().length > 0;
+			if (d.mot && existe(d.mot)) return refuser$1("pris", 409);
+			const id = crypto.randomUUID();
+			this.sql.exec("INSERT INTO lot_codes VALUES (?, ?, ?, ?, ?, ?, 0)", id, d.nom, d.produit, d.usages, maintenant, maintenant + d.jours * JOUR$1);
+			for (let n = 0; n < d.nombre;) {
+				const affiche = d.mot || tirerCode(hasard);
+				if (existe(normaliserCode(affiche))) continue;
+				this.sql.exec("INSERT INTO code VALUES (?, ?, ?)", normaliserCode(affiche), id, affiche);
+				n++;
+			}
+		} else if (recu.faire !== "lister") return refuser$1("inconnu", 404);
+		return {
+			corps: { lots: this.lots() },
+			status: 200
+		};
+	}
+	/** Le compte s'en va : on oublie qui a utilisé le code. L'appareil reste reconnu jusqu'à la fin du lot. */
+	oublier(compte) {
+		this.sql.exec("UPDATE usage_code SET compte = '', achat = '' WHERE compte = ?", compte);
+	}
+	/** Un lot fini n'a plus besoin de reconnaître les appareils. */
+	oublierAppareils(maintenant) {
+		this.sql.exec("UPDATE usage_code SET appareil = '' WHERE appareil <> '' AND lot IN (SELECT id FROM lot_codes WHERE expire <= ?)", maintenant);
+	}
+	lots() {
+		return this.sql.exec("SELECT * FROM lot_codes ORDER BY cree DESC, rowid DESC LIMIT ?", REGLES_CODES.lotsMontres).toArray().map((l) => ({
+			id: String(l.id),
+			nom: String(l.nom),
+			produit: String(l.produit),
+			usages: Number(l.usages),
+			cree: Number(l.cree),
+			expire: Number(l.expire),
+			arrete: !!l.arrete,
+			codes: this.sql.exec("SELECT c.affiche, COUNT(u.code) AS n FROM code c LEFT JOIN usage_code u ON u.lot = c.lot AND u.code = c.cle WHERE c.lot = ? GROUP BY c.cle ORDER BY c.affiche", l.id).toArray().map((c) => ({
+				code: String(c.affiche),
+				utilises: Number(c.n)
+			}))
+		}));
 	}
 };
 // src/serveur/google.ts
@@ -1684,22 +2400,23 @@ function nomAcceptable(nom) {
 	return ![...mots, ...isolees].some((m) => MOTS.includes(m) || MOTS.includes(m.replace(/(.)\1{2,}/g, "$1")));
 }
 // src/serveur/comptes.ts
-var ok$1 = (corps) => ({
+var ok = (corps) => ({
 	corps,
 	status: 200
 });
-var refuser$1 = (refus, status) => ({
+var refuser = (refus, status) => ({
 	corps: { refus },
 	status
 });
 var JOUR = 864e5;
-var UUID$1 = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+var UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 var auHasard = () => [...crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(32))].map((x) => x.toString(16).padStart(2, "0")).join("");
 var Comptes = class {
 	sql;
 	env;
 	signer;
 	achats;
+	codes;
 	constructor(sql, env, signer) {
 		this.sql = sql;
 		this.env = env;
@@ -1713,12 +2430,14 @@ var Comptes = class {
 		this.sql.exec("CREATE INDEX IF NOT EXISTS identite_compte ON identite (compte)");
 		this.sql.exec("CREATE INDEX IF NOT EXISTS session_compte ON session (compte)");
 		this.achats = new Achats(sql, env, signer);
+		this.codes = new Codes(sql, env.TABLEAU_CLE ?? "", signer);
 	}
 	modes() {
-		return ok$1({ google: this.clients()[0] ?? null });
+		return ok({ google: this.clients()[0] ?? null });
 	}
 	async traiter(action, recu) {
 		if (action === "google") return this.parGoogle(recu);
+		if (action === "codes") return this.codes.gerer(recu);
 		if (![
 			"lire",
 			"sauver",
@@ -1726,15 +2445,16 @@ var Comptes = class {
 			"quitter",
 			"supprimer",
 			"achat",
-			"achats"
-		].includes(action)) return refuser$1("inconnu", 404);
+			"achats",
+			"code"
+		].includes(action)) return refuser("inconnu", 404);
 		const cle = await this.signer(`session:${String(recu.session ?? "")}`);
 		const compte = this.sql.exec("SELECT c.*, s.expire FROM session s JOIN compte c ON c.id = s.compte WHERE s.cle = ? AND s.expire > ?", cle, Date.now()).toArray()[0];
-		if (!compte) return refuser$1("session", 401);
+		if (!compte) return refuser("session", 401);
 		const id = String(compte.id);
 		if (action === "quitter") {
 			this.sql.exec("DELETE FROM session WHERE cle = ?", cle);
-			return ok$1({ fait: true });
+			return ok({ fait: true });
 		}
 		if (action === "supprimer") {
 			this.sql.exec("DELETE FROM score WHERE joueur = ?", compte.joueur);
@@ -1743,11 +2463,13 @@ var Comptes = class {
 			this.sql.exec("DELETE FROM identite WHERE compte = ?", id);
 			this.sql.exec("DELETE FROM pseudo WHERE compte = ?", id);
 			this.achats.oublier(id);
+			this.codes.oublier(id);
 			this.sql.exec("DELETE FROM compte WHERE id = ?", id);
-			return ok$1({ fait: true });
+			return ok({ fait: true });
 		}
 		if (action === "achats") return this.achats.lister(id);
 		if (action === "achat") return this.achats.enregistrer(id, recu.produit, recu.jeton);
+		if (action === "code") return this.codes.utiliser(id, recu.code, recu.appareil);
 		if (action === "pseudo") return this.choisirPseudo(id, String(compte.joueur), recu.pseudo);
 		if (action === "lire") {
 			const expire = Date.now() + REGLES_COMPTE.joursSession * JOUR;
@@ -1755,25 +2477,25 @@ var Comptes = class {
 				this.sql.exec("UPDATE session SET expire = ? WHERE cle = ?", expire, cle);
 				this.sql.exec("UPDATE compte SET vu = ? WHERE id = ?", Date.now(), id);
 			}
-			return ok$1({
+			return ok({
 				version: compte.version,
 				envoi: compte.envoi,
 				sauvegarde: compte.sauvegarde ? JSON.parse(String(compte.sauvegarde)) : null,
 				pseudo: this.pseudoDe(id)
 			});
 		}
-		if (recu.version !== compte.version) return refuser$1("version", 409);
-		if (typeof recu.envoi !== "string" || !UUID$1.test(recu.envoi) || !recu.sauvegarde || typeof recu.sauvegarde !== "object") return refuser$1("illisible", 400);
+		if (recu.version !== compte.version) return refuser("version", 409);
+		if (typeof recu.envoi !== "string" || !UUID.test(recu.envoi) || !recu.sauvegarde || typeof recu.sauvegarde !== "object") return refuser("illisible", 400);
 		const articles = (s) => Number(s.articles) || 0;
-		if (compte.sauvegarde && articles(recu.sauvegarde) < articles(JSON.parse(String(compte.sauvegarde)))) return refuser$1("ancien", 409);
+		if (compte.sauvegarde && articles(recu.sauvegarde) < articles(JSON.parse(String(compte.sauvegarde)))) return refuser("ancien", 409);
 		const livres = (s) => Object.keys(s.boutique?.achatsLivres ?? {});
 		if (compte.sauvegarde) {
 			const recus = new Set(livres(recu.sauvegarde));
-			if (livres(JSON.parse(String(compte.sauvegarde))).some((x) => !recus.has(x))) return refuser$1("ancien", 409);
+			if (livres(JSON.parse(String(compte.sauvegarde))).some((x) => !recus.has(x))) return refuser("ancien", 409);
 		}
 		const version = Number(compte.version) + 1;
 		this.sql.exec("UPDATE compte SET sauvegarde = ?, version = ?, envoi = ?, vu = ? WHERE id = ?", JSON.stringify(recu.sauvegarde), version, recu.envoi, Date.now(), id);
-		return ok$1({ version });
+		return ok({ version });
 	}
 	/** Pseudo réservé au joueur de ce numéro de classement, ou vide. */
 	pseudoDuJoueur(joueur) {
@@ -1790,28 +2512,28 @@ var Comptes = class {
 	choisirPseudo(compte, joueur, voulu) {
 		const nom = nettoyerNom(typeof voulu === "string" ? voulu : "");
 		const refus = refusPseudo(nom);
-		if (refus) return refuser$1(refus, 422);
-		if (!nomAcceptable(nom)) return refuser$1("nom", 422);
+		if (refus) return refuser(refus, 422);
+		if (!nomAcceptable(nom)) return refuser("nom", 422);
 		const cle = clePseudo(nom);
-		if (this.sql.exec("SELECT 1 AS pris FROM pseudo WHERE cle = ? AND compte <> ?", cle, compte).toArray().length) return refuser$1("pris", 409);
+		if (this.sql.exec("SELECT 1 AS pris FROM pseudo WHERE cle = ? AND compte <> ?", cle, compte).toArray().length) return refuser("pris", 409);
 		this.sql.exec("INSERT INTO pseudo VALUES (?, ?, ?) ON CONFLICT (compte) DO UPDATE SET cle = excluded.cle, nom = excluded.nom", cle, compte, nom);
 		this.sql.exec("UPDATE score SET nom = ? WHERE joueur = ?", nom, joueur);
 		this.sql.exec("UPDATE parcours SET nom = ? WHERE joueur = ?", nom, joueur);
-		return ok$1({ pseudo: nom });
+		return ok({ pseudo: nom });
 	}
 	clients() {
 		return (this.env.GOOGLE_CLIENTS ?? "").split(",").map((c) => c.trim()).filter(Boolean);
 	}
 	async parGoogle({ jeton, joueur }) {
-		if (!this.clients().length) return refuser$1("indisponible", 503);
-		if (typeof jeton !== "string") return refuser$1("illisible", 400);
+		if (!this.clients().length) return refuser("indisponible", 503);
+		if (typeof jeton !== "string") return refuser("illisible", 400);
 		let google;
 		try {
 			google = await verifierGoogle(jeton, this.clients());
 		} catch {
-			return refuser$1("google", 502);
+			return refuser("google", 502);
 		}
-		if (!google) return refuser$1("google", 403);
+		if (!google) return refuser("google", 403);
 		return this.connecter("google", await this.signer(`google:${google}`), joueur);
 	}
 	/** Retrouve le compte de cette identité, ou le crée, puis ouvre une session. */
@@ -1823,13 +2545,13 @@ var Comptes = class {
 		const nouveau = !compte;
 		if (nouveau) {
 			compte = crypto.randomUUID();
-			const libre = typeof joueur === "string" && UUID$1.test(joueur) && !this.sql.exec("SELECT 1 AS pris FROM compte WHERE joueur = ?", joueur).toArray().length;
+			const libre = typeof joueur === "string" && UUID.test(joueur) && !this.sql.exec("SELECT 1 AS pris FROM compte WHERE joueur = ?", joueur).toArray().length;
 			this.sql.exec("INSERT INTO compte VALUES (?, ?, ?, ?, 0, '', '')", compte, libre ? joueur : crypto.randomUUID(), maintenant, maintenant);
 			this.sql.exec("INSERT INTO identite VALUES (?, ?, ?)", sorte, identite, compte);
 		}
 		this.sql.exec("DELETE FROM session WHERE expire < ?", maintenant);
 		this.sql.exec("INSERT INTO session VALUES (?, ?, ?)", cle, compte, maintenant + REGLES_COMPTE.joursSession * JOUR);
-		return ok$1({
+		return ok({
 			session,
 			compte,
 			joueur: this.sql.exec("SELECT joueur FROM compte WHERE id = ?", compte).toArray()[0].joueur,
@@ -1838,7 +2560,8 @@ var Comptes = class {
 		});
 	}
 };
-var deroule = [
+// src/engine/course/parcours.ts
+var ETAPES = [
 	{
 		nom: "L’échauffement",
 		force: .08,
@@ -1857,6 +2580,7 @@ var deroule = [
 			combiner: [
 				"barriere",
 				"plots",
+				"murs",
 				"camion"
 			],
 			souffler: ["barriere"]
@@ -1882,7 +2606,7 @@ var deroule = [
 				"camion",
 				"patrouille"
 			],
-			souffler: ["barriere"]
+			souffler: ["murs", "barriere"]
 		}
 	},
 	{
@@ -1897,6 +2621,7 @@ var deroule = [
 			repeter: [
 				"plots",
 				"cache",
+				"murs",
 				"remorque",
 				"agent"
 			],
@@ -1921,6 +2646,7 @@ var deroule = [
 			repeter: [
 				"patrouille",
 				"chicane",
+				"murs",
 				"barriere",
 				"agent"
 			],
@@ -1931,7 +2657,11 @@ var deroule = [
 				"barrage",
 				"patrouille"
 			],
-			souffler: ["remorque", "barriere"]
+			souffler: [
+				"murs",
+				"remorque",
+				"barriere"
+			]
 		}
 	},
 	{
@@ -1952,6 +2682,7 @@ var deroule = [
 			combiner: [
 				"fourche",
 				"agent",
+				"murs",
 				"barrage",
 				"remorque",
 				"patrouille",
@@ -1960,13 +2691,21 @@ var deroule = [
 			souffler: ["barriere", "plots"]
 		}
 	}
-].map((e, n) => Object.keys(e.suite).flatMap((phase) => e.suite[phase].map((motif) => ({
-	motif,
-	phase,
-	n
-}))));
-deroule.flat();
-deroule[deroule.length - 1];
+];
+/** Toutes les rangées, puis celles de la dernière étape, qui se répètent. */
+function derouler(avecMurs) {
+	const deroule = ETAPES.map((e, n) => Object.keys(e.suite).flatMap((phase) => e.suite[phase].filter((m) => avecMurs || m !== "murs").map((motif) => ({
+		motif,
+		phase,
+		n
+	}))));
+	return {
+		premiers: deroule.flat(),
+		boucle: deroule[deroule.length - 1]
+	};
+}
+derouler(true);
+derouler(false);
 // src/engine/course/meteo.ts
 var FICHES_METEO = {
 	matin: {
@@ -1988,14 +2727,14 @@ var FICHES_METEO = {
 		titre: "Ça glisse !",
 		resume: "Ça glisse, pour toi comme pour les agents",
 		atout: "Longues glissades, et des agents dérapent tout seuls",
-		tracas: "Tu dérapes en changeant de côté"
+		tracas: "Tu dérapes, et les flaques t’éclaboussent"
 	},
 	neige: {
 		icone: "❄️",
 		titre: "Pas feutrés",
 		resume: "Tout le monde ralentit, surtout les agents",
 		atout: "Les agents s’enfoncent et le chef abandonne vite",
-		tracas: "Tu avances et tu te décales moins vite"
+		tracas: "Tu cours moins vite, gare aux boules de neige"
 	},
 	brume: {
 		icone: "🌫️",
@@ -2272,460 +3011,6 @@ function verifierCourse(niveau, recu, ecoule) {
 		metres,
 		meteo
 	};
-}
-// src/engine/mesures/mesures.ts
-var UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-var CLE = /^[a-z0-9:-]{1,48}$/;
-var VERSION = /^[\w.-]{1,40}$/;
-var FINS = [
-	"arrestation",
-	"accueil",
-	"fermeture"
-];
-var APPAREILS = [
-	"iphone",
-	"ipad",
-	"android",
-	"ordinateur"
-];
-var objet = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : null;
-var nombre = (v, max, min = 0) => typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(max, Math.max(min, v))) : min;
-var cle = (v) => typeof v === "string" && CLE.test(v) ? v : "";
-var version = (v) => typeof v === "string" && VERSION.test(v) ? v : "inconnue";
-var appareil = (v) => APPAREILS.find((a) => a === v) ?? "ordinateur";
-/** Texte écrit ailleurs : borné, sans caractères de commande (les retours à la ligne restent). */
-var texte = (v, max) => typeof v === "string" ? v.replace(/[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, " ").trim().slice(0, max) : "";
-function comptes(v, max = 20) {
-	const r = {};
-	for (const [c, n] of Object.entries(objet(v) ?? {}).slice(0, max)) if (cle(c) && nombre(n, 9999) > 0) r[c] = nombre(n, 9999);
-	return r;
-}
-function relireCourse(v) {
-	const o = objet(v);
-	if (!o || typeof o.id !== "string" || !UUID.test(o.id)) return null;
-	if (typeof o.niveau !== "string" || !Object.hasOwn(NIVEAUX_COURSE, o.niveau)) return null;
-	const fin = FINS.find((f) => f === o.fin);
-	if (!fin) return null;
-	return {
-		id: o.id,
-		version: version(o.version),
-		appareil: appareil(o.appareil),
-		numero: nombre(o.numero, 1e6, 1),
-		niveau: o.niveau,
-		ville: cle(o.ville),
-		meteo: cle(o.meteo),
-		personnage: cle(o.personnage),
-		metres: nombre(o.metres, 1e6),
-		score: nombre(o.score, 1e7),
-		secondes: nombre(o.secondes, 1e5),
-		confettis: nombre(o.confettis, 1e6),
-		etape: nombre(o.etape, 99),
-		fin,
-		cause: fin === "arrestation" ? cle(o.cause) : "",
-		chocs: comptes(o.chocs),
-		gestes: comptes(o.gestes),
-		ips: nombre(o.ips, 240),
-		avis: o.avis === -1 || o.avis === 0 || o.avis === 1 ? o.avis : null
-	};
-}
-function relireVisite(v) {
-	const o = objet(v);
-	if (!o || typeof o.id !== "string" || !UUID.test(o.id)) return null;
-	return {
-		id: o.id,
-		version: version(o.version),
-		appareil: appareil(o.appareil),
-		premiereDuJour: o.premiereDuJour === true,
-		depuis: nombre(o.depuis, 400, -1),
-		atteint: nombre(o.atteint, 3),
-		courses: nombre(o.courses, 999),
-		secondes: nombre(o.secondes, 86400),
-		chargementMs: nombre(o.chargementMs, 6e5)
-	};
-}
-var liste = (v, max) => Array.isArray(v) ? v.slice(0, max) : [];
-function relireEnvoi(v) {
-	const o = objet(v) ?? {};
-	return {
-		visite: relireVisite(o.visite),
-		courses: liste(o.courses, 10).map(relireCourse).filter((c) => c !== null),
-		erreurs: liste(o.erreurs, REGLES_MESURES.erreursParVisite).map((e) => ({
-			message: texte(objet(e)?.message, 300),
-			pile: texte(objet(e)?.pile, 1200),
-			ecran: cle(objet(e)?.ecran)
-		})).filter((e) => e.message),
-		faits: comptes(o.faits, 40)
-	};
-}
-function relireIdee(v) {
-	const o = objet(v);
-	if (!o || typeof o.id !== "string" || !UUID.test(o.id)) return null;
-	const t = texte(o.texte, REGLES_MESURES.longueurIdee);
-	if (t.length < 3) return null;
-	return {
-		id: o.id,
-		sorte: o.sorte === "bug" ? "bug" : "idee",
-		texte: t,
-		version: version(o.version),
-		appareil: appareil(o.appareil)
-	};
-}
-/** Valeur sous laquelle se trouve la part `p` des nombres ; 0 s'il n'y en a pas. */
-function centile(nombres, p) {
-	if (!nombres.length) return 0;
-	const t = [...nombres].sort((a, b) => a - b);
-	const i = (t.length - 1) * p;
-	const bas = Math.floor(i);
-	return Math.round(t[bas] + (t[Math.ceil(i)] - t[bas]) * (i - bas));
-}
-var mediane = (n) => centile(n, .5);
-var part = (n, total) => total ? n / total : 0;
-function jourPlus(jour, n) {
-	const d = /* @__PURE__ */ new Date(`${jour}T12:00:00Z`);
-	d.setUTCDate(d.getUTCDate() + n);
-	return d.toISOString().slice(0, 10);
-}
-function grouper(courses, de) {
-	const g = /* @__PURE__ */ new Map();
-	for (const c of courses) {
-		const l = g.get(de(c));
-		if (l) l.push(c);
-		else g.set(de(c), [c]);
-	}
-	return [...g].map(([k, l]) => resumerGroupe(k, l)).sort((a, b) => b.courses - a.courses);
-}
-function resumerGroupe(k, l) {
-	const scores = l.map((c) => c.score);
-	return {
-		cle: k,
-		courses: l.length,
-		metres: mediane(l.map((c) => c.metres)),
-		score: mediane(scores),
-		scoreQuart: centile(scores, .75),
-		scoreDixieme: centile(scores, .9),
-		courtes: part(l.filter(courte).length, l.length),
-		ips: mediane(l.filter((c) => c.ips > 0).map((c) => c.ips))
-	};
-}
-var courte = (c) => c.fin === "arrestation" && c.metres < REGLES_MESURES.courseCourte;
-var tranchesExperience = [
-	{
-		cle: "1",
-		max: 1
-	},
-	{
-		cle: "2-3",
-		max: 3
-	},
-	{
-		cle: "4-10",
-		max: 10
-	},
-	{
-		cle: "11+",
-		max: 1e400
-	}
-];
-/** `aujourdhui` et `nbJours` donnent la période ; les lignes hors période sont ignorées. */
-function resumer(toutesCourses, toutesVisites, faits, aujourdhui, nbJours) {
-	const premier = jourPlus(aujourdhui, 1 - nbJours);
-	const dedans = (l) => l.jour >= premier && l.jour <= aujourdhui;
-	const courses = toutesCourses.filter(dedans);
-	const visites = toutesVisites.filter(dedans);
-	const jours = Array.from({ length: nbJours }, (_, i) => ({
-		jour: jourPlus(premier, i),
-		joueurs: 0,
-		nouveaux: 0,
-		courses: 0
-	}));
-	const parJour = new Map(jours.map((j) => [j.jour, j]));
-	for (const c of courses) parJour.get(c.jour).courses++;
-	for (const v of visites) {
-		if (!v.premiereDuJour) continue;
-		parJour.get(v.jour).joueurs++;
-		if (v.depuis === 0) parJour.get(v.jour).nouveaux++;
-	}
-	/** Nouveaux joueurs dont le jour de retour est déjà passé en entier, et ceux qui sont revenus ce jour-là. */
-	const retour = (n) => {
-		let attendus = 0;
-		let revenus = 0;
-		for (const j of jours) if (jourPlus(j.jour, n) < aujourdhui) attendus += j.nouveaux;
-		for (const v of visites) if (v.premiereDuJour && v.depuis === n && v.jour < aujourdhui && jourPlus(v.jour, -n) >= premier) revenus++;
-		return attendus ? Math.min(1, revenus / attendus) : null;
-	};
-	const debutants = visites.filter((v) => v.depuis === 0 && v.premiereDuJour);
-	const arrestations = courses.filter((c) => c.fin === "arrestation");
-	const distances = new Array(REGLES_MESURES.tranches).fill(0);
-	for (const c of arrestations) distances[Math.min(distances.length - 1, Math.floor(c.metres / REGLES_MESURES.tranche))]++;
-	const fins = {
-		arrestation: 0,
-		accueil: 0,
-		fermeture: 0
-	};
-	const causes = {};
-	const chocs = {};
-	const gestes = {};
-	const avis = Object.fromEntries(Object.keys(NIVEAUX_COURSE).map((n) => [n, [
-		0,
-		0,
-		0
-	]]));
-	for (const c of courses) {
-		fins[c.fin]++;
-		if (c.cause) causes[c.cause] = (causes[c.cause] ?? 0) + 1;
-		for (const [k, n] of Object.entries(c.chocs)) chocs[k] = (chocs[k] ?? 0) + n;
-		for (const k of Object.keys(c.gestes)) gestes[k] = (gestes[k] ?? 0) + 1;
-		if (c.avis !== null) avis[c.niveau][c.avis + 1]++;
-	}
-	const actifs = visites.filter((v) => v.courses > 0);
-	const joursVecus = jours.filter((j) => j.joueurs > 0).length;
-	const r = {
-		jours,
-		courses: courses.length,
-		nouveaux: jours.reduce((s, j) => s + j.nouveaux, 0),
-		joueursParJour: joursVecus ? jours.reduce((s, j) => s + j.joueurs, 0) / joursVecus : 0,
-		coursesParVisite: actifs.length ? actifs.reduce((s, v) => s + v.courses, 0) / actifs.length : 0,
-		metres: mediane(courses.map((c) => c.metres)),
-		secondes: mediane(courses.map((c) => c.secondes)),
-		chargementMs: mediane(visites.filter((v) => v.chargementMs > 0).map((v) => v.chargementMs)),
-		retour1: retour(1),
-		retour7: retour(7),
-		entonnoir: [
-			debutants.length,
-			...[
-				1,
-				2,
-				3
-			].map((n) => debutants.filter((v) => v.atteint >= n).length),
-			debutants.filter((v) => v.courses >= 2).length
-		],
-		distances,
-		fins,
-		causes,
-		chocs,
-		gestes,
-		avis,
-		experience: tranchesExperience.map((t, i) => resumerGroupe(t.cle, courses.filter((c) => c.numero <= t.max && c.numero > (tranchesExperience[i - 1]?.max ?? 0)))),
-		niveaux: grouper(courses, (c) => c.niveau),
-		villes: grouper(courses, (c) => c.ville),
-		meteos: grouper(courses, (c) => c.meteo),
-		personnages: grouper(courses, (c) => c.personnage),
-		appareils: grouper(courses, (c) => c.appareil),
-		versions: grouper(courses, (c) => c.version).sort((a, b) => b.cle.localeCompare(a.cle)).slice(0, 6),
-		faits
-	};
-	return {
-		...r,
-		constats: constater(r, courses)
-	};
-}
-/** Ce que les chiffres disent, en clair. Rien n'est affirmé avant `minimum` cas. */
-function constater(r, courses) {
-	const g = REGLES_MESURES;
-	const c = [];
-	const pc = (x) => `${Math.round(x * 100)}\u00a0%`;
-	if (r.courses < g.minimum) return [{
-		ton: "info",
-		texte: `Encore trop peu de courses pour conclure (${r.courses} sur ${g.minimum}).`
-	}];
-	const premieres = r.experience[0];
-	if (premieres.courses >= g.minimum) {
-		if (premieres.courtes > g.partCourtesHaute) c.push({
-			ton: "attention",
-			texte: `Trop dur au début : ${pc(premieres.courtes)} des premières courses s’arrêtent avant ${g.courseCourte} m.`
-		});
-		else c.push({
-			ton: "bien",
-			texte: `Le début se passe bien : une première course va jusqu’à ${premieres.metres} m en général.`
-		});
-	}
-	for (const [niveau, [facile, bien, dur]] of Object.entries(r.avis)) {
-		const n = facile + bien + dur;
-		if (n < g.minimum) continue;
-		if (part(dur, n) > g.partAvisHaute) c.push({
-			ton: "attention",
-			texte: `${pc(part(dur, n))} des joueurs trouvent « ${niveau} » trop dur.`
-		});
-		if (part(facile, n) > g.partAvisHaute) c.push({
-			ton: "attention",
-			texte: `${pc(part(facile, n))} des joueurs trouvent « ${niveau} » trop facile.`
-		});
-	}
-	const [pire] = Object.entries(r.causes).sort((a, b) => b[1] - a[1]);
-	if (pire && r.fins.arrestation >= g.minimum && pire[1] / r.fins.arrestation > g.partCauseHaute) c.push({
-		ton: "attention",
-		texte: `Une seule cause domine : « ${nomCause(pire[0])} » finit ${pc(pire[1] / r.fins.arrestation)} des courses.`
-	});
-	const [, demandes, courus] = r.entonnoir;
-	if (demandes >= g.minimum && 1 - courus / demandes > g.partPerduesChargement) c.push({
-		ton: "attention",
-		texte: `${pc(1 - courus / demandes)} des nouveaux partent pendant le chargement.`
-	});
-	const mesurees = courses.filter((x) => x.ips > 0);
-	const lentes = mesurees.filter((x) => x.ips < g.ipsBasse).length;
-	if (mesurees.length >= g.minimum && lentes / mesurees.length > g.partLentesHaute) c.push({
-		ton: "attention",
-		texte: `Le jeu rame : ${pc(lentes / mesurees.length)} des courses sont sous ${g.ipsBasse} images par seconde.`
-	});
-	if (r.retour1 !== null && r.nouveaux >= g.minimum) c.push(r.retour1 < g.retourBas ? {
-		ton: "attention",
-		texte: `Peu de nouveaux joueurs reviennent le lendemain (${pc(r.retour1)}).`
-	} : {
-		ton: "bien",
-		texte: `${pc(r.retour1)} des nouveaux joueurs reviennent le lendemain.`
-	});
-	return c;
-}
-var CAUSES = {
-	agent: "Agent qui charge",
-	patrouille: "Patrouille",
-	cordon: "Cordon",
-	cache: "Agent caché derrière un véhicule",
-	grimpe: "Tiré en bas d’un fourgon",
-	barriere: "Barrière",
-	piano: "Piano",
-	remorque: "Remorque",
-	camion: "Camion",
-	travers: "Véhicule en travers",
-	separation: "File de barrières",
-	plots: "Plots",
-	canards: "Canards",
-	meule: "Meule de fromage",
-	chute: "Piano tombé",
-	horloge: "Horloge",
-	trottoir: "Objet du trottoir"
-};
-var nomCause = (c) => CAUSES[c] ?? c;
-// src/serveur/mesures.ts
-var ok = (corps) => ({
-	corps,
-	status: 200
-});
-var refuser = (refus, status) => ({
-	corps: { refus },
-	status
-});
-var ETATS_IDEE = [
-	"nouvelle",
-	"retenue",
-	"faite",
-	"ecartee"
-];
-var JOURS = [
-	1,
-	7,
-	30,
-	90
-];
-var PARIS = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
-var jourParis = () => PARIS.format(Date.now());
-var CarnetMesures = class {
-	sql;
-	empreinteCle;
-	/** Écritures du jour ; recomptées à peu près au réveil de la base. */
-	jour = "";
-	ecritures = 0;
-	constructor(sql, empreinteCle) {
-		this.sql = sql;
-		this.empreinteCle = empreinteCle;
-		for (const t of [
-			"course (id TEXT PRIMARY KEY, jour TEXT NOT NULL, donnees TEXT NOT NULL)",
-			"visite (id TEXT PRIMARY KEY, jour TEXT NOT NULL, donnees TEXT NOT NULL)",
-			"fait (jour TEXT NOT NULL, quoi TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (jour, quoi))",
-			"erreur (cle TEXT PRIMARY KEY, message TEXT NOT NULL, pile TEXT NOT NULL, ecran TEXT NOT NULL, version TEXT NOT NULL, appareil TEXT NOT NULL, premiere TEXT NOT NULL, derniere TEXT NOT NULL, n INTEGER NOT NULL, reglee INTEGER NOT NULL)",
-			"idee (id TEXT PRIMARY KEY, jour TEXT NOT NULL, sorte TEXT NOT NULL, texte TEXT NOT NULL, version TEXT NOT NULL, appareil TEXT NOT NULL, etat TEXT NOT NULL)"
-		]) sql.exec(`CREATE TABLE IF NOT EXISTS ${t}`);
-		for (const t of [
-			"course",
-			"visite",
-			"idee"
-		]) sql.exec(`CREATE INDEX IF NOT EXISTS ${t}_jour ON ${t} (jour)`);
-	}
-	async traiter(action, recu) {
-		this.changerDeJour();
-		if (action === "") return this.noter(recu);
-		if (action === "idee") return this.garderIdee(recu);
-		if (action !== "tableau" && action !== "ranger") return refuser("inconnu", 404);
-		if (!this.empreinteCle || await empreinte(String(recu.cle ?? "")) !== this.empreinteCle) return refuser("cle", 403);
-		return action === "tableau" ? this.tableau(recu) : this.ranger(recu);
-	}
-	compter(sorte, jour) {
-		return Number(this.sql.exec(`SELECT COUNT(*) AS n FROM ${sorte} WHERE jour = ?`, jour).toArray()[0].n);
-	}
-	changerDeJour() {
-		const jour = jourParis();
-		if (jour === this.jour) return;
-		this.jour = jour;
-		this.ecritures = (this.compter("course", jour) + this.compter("visite", jour)) * 4;
-		const limite = jourPlus(jour, -REGLES_MESURES.conserver);
-		for (const t of [
-			"course",
-			"visite",
-			"fait",
-			"idee"
-		]) this.sql.exec(`DELETE FROM ${t} WHERE jour < ?`, limite);
-		this.sql.exec("DELETE FROM erreur WHERE derniere < ?", jourPlus(jour, -REGLES_MESURES.oublierErreur));
-	}
-	/** Réserve des écritures ; faux quand la part du jour est épuisée : on perd des mesures, jamais un score ni un compte. */
-	permis(n) {
-		if (this.ecritures + n > REGLES_MESURES.ecrituresParJour) return false;
-		this.ecritures += n;
-		return true;
-	}
-	noter(recu) {
-		const e = relireEnvoi(recu);
-		const { version = "inconnue", appareil = "ordinateur" } = e.visite ?? {};
-		const garder = (table, l) => {
-			const { id, ...donnees } = l;
-			if (this.permis(2)) this.sql.exec(`INSERT INTO ${table} VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET donnees = excluded.donnees`, id, this.jour, JSON.stringify(donnees));
-		};
-		if (e.visite) garder("visite", e.visite);
-		for (const c of e.courses) garder("course", c);
-		for (const [quoi, n] of Object.entries(e.faits)) if (this.permis(1)) this.sql.exec("INSERT INTO fait VALUES (?, ?, ?) ON CONFLICT (jour, quoi) DO UPDATE SET n = n + excluded.n", this.jour, quoi, n);
-		for (const b of e.erreurs) {
-			const cle = b.message.replace(/\d+/g, "#").slice(0, 160);
-			if (!(this.sql.exec("SELECT 1 AS vu FROM erreur WHERE cle = ?", cle).toArray().length > 0) && Number(this.sql.exec("SELECT COUNT(*) AS n FROM erreur").toArray()[0].n) >= REGLES_MESURES.erreursGardees) continue;
-			if (!this.permis(1)) continue;
-			this.sql.exec(`INSERT INTO erreur VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0) ON CONFLICT (cle) DO UPDATE SET n = n + 1, derniere = excluded.derniere, pile = excluded.pile, ecran = excluded.ecran,
-          appareil = excluded.appareil, reglee = CASE WHEN version = excluded.version THEN reglee ELSE 0 END, version = excluded.version`, cle, b.message, b.pile, b.ecran, version, appareil, this.jour, this.jour);
-		}
-		return ok({ fait: true });
-	}
-	garderIdee(recu) {
-		const i = relireIdee(recu);
-		if (!i) return refuser("illisible", 400);
-		if (this.compter("idee", this.jour) >= REGLES_MESURES.ideesParJour || !this.permis(2)) return refuser("plein", 429);
-		this.sql.exec("INSERT OR IGNORE INTO idee VALUES (?, ?, ?, ?, ?, ?, 'nouvelle')", i.id, this.jour, i.sorte, i.texte, i.version, i.appareil);
-		return ok({ fait: true });
-	}
-	tableau(recu) {
-		const jours = JOURS.find((j) => j === recu.jours) ?? 7;
-		const depuis = jourPlus(this.jour, 1 - jours);
-		const lire = (table) => this.sql.exec(`SELECT jour, donnees FROM ${table} WHERE jour >= ? ORDER BY jour DESC LIMIT ?`, depuis, REGLES_MESURES.lignesLues).toArray().map((l) => ({
-			...JSON.parse(String(l.donnees)),
-			jour: l.jour
-		}));
-		const faits = Object.fromEntries(this.sql.exec("SELECT quoi, SUM(n) AS n FROM fait WHERE jour >= ? GROUP BY quoi", depuis).toArray().map((l) => [String(l.quoi), Number(l.n)]));
-		const courses = lire("course");
-		const visites = lire("visite");
-		return ok({
-			resume: resumer(courses, visites, faits, this.jour, jours),
-			partiel: courses.length >= REGLES_MESURES.lignesLues || visites.length >= REGLES_MESURES.lignesLues || this.ecritures + 4 > REGLES_MESURES.ecrituresParJour,
-			erreurs: this.sql.exec("SELECT * FROM erreur ORDER BY reglee, derniere DESC, n DESC LIMIT 50").toArray(),
-			idees: this.sql.exec("SELECT * FROM idee ORDER BY etat <> 'nouvelle', jour DESC, rowid DESC LIMIT 200").toArray()
-		});
-	}
-	ranger({ quoi, id, etat }) {
-		if (typeof id !== "string") return refuser("illisible", 400);
-		if (quoi === "erreur") this.sql.exec("UPDATE erreur SET reglee = ? WHERE cle = ?", etat === "reglee" ? 1 : 0, id);
-		else if (quoi === "idee" && ETATS_IDEE.some((e) => e === etat)) this.sql.exec("UPDATE idee SET etat = ? WHERE id = ?", String(etat), id);
-		else return refuser("illisible", 400);
-		return ok({ fait: true });
-	}
-};
-async function empreinte(texte) {
-	const o = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texte));
-	return [...new Uint8Array(o)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 // src/serveur/modeles.ts
 var RangementModeles = class {
