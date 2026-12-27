@@ -380,7 +380,7 @@ var REGLES_COURSE = {
 	essaiIntemperies: false,
 	partEssaiIntemperies: .35,
 	/** Lanceurs de boules de neige : le premier (m), écart de `ecart` à deux fois `ecart` (m), place sur le trottoir (couloirs), distance où l'on
-	* cherche un endroit calme (m), sans obstacle de `calmeAvant` à `calmeApres` (m), ni véhicule jusqu'à lui ; bras levé `elan` secondes, vol de `vol` secondes, arrivée
+	* cherche un endroit calme (m), sans obstacle de `calmeAvant` à `calmeApres` (m), ni véhicule jusqu'à lui, ni mur ou balcon de son côté sur `vueMur` mètres ; bras levé `elan` secondes, vol de `vol` secondes, arrivée
 	* `devant` mètres avant lui : plus près, le trottoir sort de l'écran d'un téléphone et on ne verrait pas qui lance. Hauteur de départ et cloche (m). Touché à moins de `prise` couloirs et `priseLong` mètres, sauf en
 	* glissant ou au-dessus de `hauteurEvitee` (m) ; part du trébuchement normal. */
 	lanceurs: {
@@ -390,6 +390,7 @@ var REGLES_COURSE = {
 		recherche: 30,
 		calmeAvant: 24,
 		calmeApres: -10,
+		vueMur: 22,
 		elan: .65,
 		vol: .9,
 		devant: 16,
@@ -2253,6 +2254,26 @@ async function clesGoogle() {
 var octets = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 var lire = (t) => JSON.parse(new TextDecoder().decode(octets(t)));
 /**
+* Échange le code donné par Google Play Jeux contre un jeton d'identité, ou null si Google refuse le code ou si le joueur
+* n'a pas accepté de donner son identité (portée OPEN_ID) ; échoue si Google est injoignable.
+* https://developer.android.com/games/pgs/android/server-access
+*/
+async function echangerCodeJeux(code, client, secret) {
+	const r = await fetch("https://oauth2.googleapis.com/token", {
+		method: "POST",
+		body: new URLSearchParams({
+			grant_type: "authorization_code",
+			code,
+			client_id: client,
+			client_secret: secret,
+			redirect_uri: ""
+		})
+	});
+	if (r.status >= 500) throw new Error(`Google, échange du code : ${r.status}`);
+	const { id_token } = await r.json();
+	return r.ok && typeof id_token === "string" ? id_token : null;
+}
+/**
 * `clients` : numéros d'application acceptés. Renvoie le numéro Google de la personne, qui ne change jamais, ou null
 * pour un jeton refusé ; échoue si Google est injoignable.
 */
@@ -2437,6 +2458,7 @@ var Comptes = class {
 	}
 	async traiter(action, recu) {
 		if (action === "google") return this.parGoogle(recu);
+		if (action === "jeux") return this.parJeux(recu);
 		if (action === "codes") return this.codes.gerer(recu);
 		if (![
 			"lire",
@@ -2535,6 +2557,25 @@ var Comptes = class {
 		}
 		if (!google) return refuser("google", 403);
 		return this.connecter("google", await this.signer(`google:${google}`), joueur);
+	}
+	/**
+	* Google Play Jeux : l'application envoie un code à usage unique, échangé ici contre un jeton Google ordinaire. Même
+	* numéro Google, donc même compte que « Se connecter avec Google » : la progression du site se retrouve.
+	*/
+	async parJeux({ code, joueur }) {
+		const client = this.clients()[0];
+		if (!client || !this.env.GOOGLE_SECRET) return refuser("indisponible", 503);
+		if (typeof code !== "string" || !code) return refuser("illisible", 400);
+		let jeton;
+		try {
+			jeton = await echangerCodeJeux(code, client, this.env.GOOGLE_SECRET);
+		} catch {
+			return refuser("google", 502);
+		}
+		return jeton ? this.parGoogle({
+			jeton,
+			joueur
+		}) : refuser("google", 403);
 	}
 	/** Retrouve le compte de cette identité, ou le crée, puis ouvre une session. */
 	async connecter(sorte, identite, joueur) {
