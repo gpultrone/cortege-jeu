@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/marcel-mobile-34343021f973.modele`;export{e as default};

@@ -141,7 +141,10 @@ var REGLES_COURSE = {
 		travers: 1.03,
 		patrouille: .54,
 		separation: .1,
-		plots: .62
+		plots: .62,
+		matelas: .5,
+		canards: .72,
+		meule: .28
 	},
 	/** Frôlement : passer à moins de margeFrolement couloirs du bord d'un obstacle. */
 	margeFrolement: .22,
@@ -158,6 +161,47 @@ var REGLES_COURSE = {
 	longueurRemorque: 2.4,
 	/** Rue d'essai : pianos, remorques et plots dès le départ (option de test `?glissades`). */
 	essaiGlissades: false,
+	/** Surprises (27 décembre, surprises.ts, §23.53) à la place du piano répété ; `sacSurprises` : celles que la course
+	* d'avant n'a pas montrées, à sortir d'abord. À partir de la difficulté `surprisesDures`, des agents remplacent barrières et plots. */
+	surprises: true,
+	sacSurprises: [],
+	essaiSurprises: false,
+	surprisesDures: .2,
+	/** Matelas : durée du vol (s, temps du monde) et son allongement maximal, hauteur (m), longueur (m), hauteur des pieds (m) sous laquelle
+	* il propulse, marge après un obstacle (m), temps pour réagir s'il retombe devant (s), marge de côté (couloirs), écart (m) pour attraper un tract en vol. */
+	rebond: {
+		duree: 1.15,
+		allonge: 2,
+		hauteur: 3.3,
+		longueur: 2,
+		prise: 1,
+		margeSol: 1.6,
+		reaction: .5,
+		margeCote: .35,
+		portee: .9
+	},
+	/** Canards : vitesse (couloirs/s), départ et sortie en travers (couloirs). */
+	canards: {
+		vitesse: .42,
+		bord: 1.55,
+		sortie: 2.45
+	},
+	/** Meule : vitesse (m/s), distance du héros (m) où elle se lance (dans la rue, calculée pour que les quilles tombent `spectacle` secondes avant lui) et où elle file droit, vitesse en travers et bord du zigzag (couloirs/s,
+	* couloirs), distance (m) d'où elle vise les quilles, recul derrière elles (m) ; les agents plongent `plongeon` mètres avant elle, à
+	* `ecartCorps` couloirs au moins, à `vitessePlongeon` couloirs/s. */
+	meule: {
+		vitesse: 6,
+		depart: 62,
+		spectacle: 2.8,
+		fixe: 14,
+		derive: 1.2,
+		bord: 1.3,
+		regard: 16,
+		recul: 11,
+		plongeon: 4.5,
+		ecartCorps: .62,
+		vitessePlongeon: 2.6
+	},
 	/** Hauteur (m) à avoir pour passer au-dessus d'une barrière : plus que dans les couloirs, pour ne pas la traverser à l'image. */
 	hauteurBarriereLibre: .8,
 	/** Agents touchés : en tombant, ils sont repoussés devant le héros et sur le côté, jamais traversés (22 décembre).
@@ -1780,13 +1824,13 @@ var deroule = [
 			decouvrir: [
 				"barriere",
 				"camion",
-				"piano",
+				"surprise",
 				"plots"
 			],
 			repeter: [
 				"barriere",
 				"camion",
-				"piano"
+				"surprise"
 			],
 			combiner: [
 				"barriere",
@@ -1840,7 +1884,7 @@ var deroule = [
 				"fourche",
 				"barrage"
 			],
-			souffler: ["piano"]
+			souffler: ["surprise"]
 		}
 	},
 	{
@@ -1879,7 +1923,7 @@ var deroule = [
 			],
 			repeter: [
 				"patrouille",
-				"piano",
+				"surprise",
 				"cache",
 				"etau"
 			],
@@ -2284,6 +2328,8 @@ var CAUSES = {
 	travers: "Véhicule en travers",
 	separation: "File de barrières",
 	plots: "Plots",
+	canards: "Canards",
+	meule: "Meule de fromage",
 	trottoir: "Objet du trottoir"
 };
 var nomCause = (c) => CAUSES[c] ?? c;
