@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/newyork-capitaine-mobile-e1a78f672f01.modele`;export{e as default};

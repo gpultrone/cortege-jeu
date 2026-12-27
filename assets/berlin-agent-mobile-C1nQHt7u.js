@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/berlin-agent-mobile-49b5f12b83d9.modele`;export{e as default};

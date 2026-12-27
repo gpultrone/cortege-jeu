@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/berlin-chef-mobile-59a87a575ca5.modele`;export{e as default};

@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/berlin-agent-shadow-geometry-08c9b8b7f19c.modele`;export{e as default};

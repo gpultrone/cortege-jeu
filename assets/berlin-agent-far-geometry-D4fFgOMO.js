@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/berlin-agent-far-geometry-9a9fd35fc4fb.modele`;export{e as default};
