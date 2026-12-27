@@ -144,7 +144,10 @@ var REGLES_COURSE = {
 		plots: .62,
 		matelas: .5,
 		canards: .72,
-		meule: .28
+		meule: .28,
+		chute: .5,
+		catapulte: .36,
+		horloge: .62
 	},
 	/** Frôlement : passer à moins de margeFrolement couloirs du bord d'un obstacle. */
 	margeFrolement: .22,
@@ -179,6 +182,21 @@ var REGLES_COURSE = {
 		reaction: .5,
 		margeCote: .35,
 		portee: .9
+	},
+	/** Ce qui bascule (27 décembre, §23.54). La chute du piano part `avanceChute` secondes avant le héros et finit penchée de
+	* `penche` couloirs ; l'horloge part `avanceHorloge` secondes avant, couchée à `horloge` couloirs du milieu, sa jumelle `ecartHorloges`
+	* secondes plus loin. Catapulte : longueur de la planche (m), durée (s) et hauteur (m) du vol, plus grand que celui du matelas. */
+	bascule: {
+		avanceChute: 2.3,
+		penche: .3,
+		avanceHorloge: 2,
+		horloge: .72,
+		ecartHorloges: 1.1,
+		catapulte: {
+			longueur: 3.2,
+			duree: 1.5,
+			hauteur: 4.8
+		}
 	},
 	/** Canards : vitesse (couloirs/s), départ et sortie en travers (couloirs). */
 	canards: {
@@ -2330,6 +2348,8 @@ var CAUSES = {
 	plots: "Plots",
 	canards: "Canards",
 	meule: "Meule de fromage",
+	chute: "Piano tombé",
+	horloge: "Horloge",
 	trottoir: "Objet du trottoir"
 };
 var nomCause = (c) => CAUSES[c] ?? c;
