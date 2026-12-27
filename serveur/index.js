@@ -600,6 +600,15 @@ var REGLES_MODELES = {
 	/** Demandes par minute et par adresse. */
 	demandesParMinute: 60
 };
+/** Mises à jour de l'application d'essai (§23.60). */
+var REGLES_MAJ = {
+	/** Versions gardées sur le serveur. */
+	gardees: 2,
+	/** Demandes par minute et par adresse : une version compte environ 500 fichiers. */
+	demandesParMinute: 2e3,
+	/** Temps entre deux recherches de mise à jour, quand on revient dans l'application (ms). */
+	recherche: 6e5
+};
 /** Mesure anonyme des parties, bugs et idées des joueurs (demande de Guigz, 23 décembre, §23.27). */
 var REGLES_MESURES = {
 	/** Durée de conservation des mesures et des idées, et du repère gardé sur l'appareil (jours) : 13 mois. */
@@ -3061,25 +3070,69 @@ function verifierCourse(niveau, recu, ecoule) {
 	};
 }
 // src/serveur/modeles.ts
-var RangementModeles = class {
+/** Des fichiers dans une base : une ligne a une taille limitée, chaque fichier est donc rangé en morceaux. */
+var Fichiers = class {
 	sql;
-	attendus;
-	constructor(sql, attendus) {
+	constructor(sql) {
 		this.sql = sql;
-		this.attendus = attendus;
 		sql.exec("CREATE TABLE IF NOT EXISTS morceau (nom TEXT NOT NULL, rang INTEGER NOT NULL, octets BLOB NOT NULL, PRIMARY KEY (nom, rang))");
 	}
-	/** Un ancien modèle reste servi : une page ouverte avant la mise à jour peut encore le demander. */
 	lire(nom) {
 		const morceaux = this.sql.exec("SELECT octets FROM morceau WHERE nom = ? ORDER BY rang", nom).toArray();
 		return morceaux.length ? new Blob(morceaux.map((m) => m.octets)) : null;
 	}
+	/** Sans attente entre les écritures, les morceaux sont gardés tous ensemble ou pas du tout. */
+	ecrire(nom, fichier) {
+		this.sql.exec("DELETE FROM morceau WHERE nom = ?", nom);
+		for (let rang = 0; rang * REGLES_MODELES.morceau < fichier.byteLength; rang++) this.sql.exec("INSERT INTO morceau VALUES (?, ?, ?)", nom, rang, fichier.slice(rang * REGLES_MODELES.morceau, (rang + 1) * REGLES_MODELES.morceau));
+	}
+};
+/** Un ancien modèle reste servi : une page ouverte avant la mise à jour peut encore le demander. */
+var RangementModeles = class extends Fichiers {
+	attendus;
+	constructor(sql, attendus) {
+		super(sql);
+		this.attendus = attendus;
+	}
 	async ranger(nom, fichier) {
 		if (!Object.hasOwn(this.attendus, nom)) return false;
 		if ([...new Uint8Array(await crypto.subtle.digest("SHA-256", fichier))].map((x) => x.toString(16).padStart(2, "0")).join("") !== this.attendus[nom]) return false;
-		this.sql.exec("DELETE FROM morceau WHERE nom = ?", nom);
-		for (let rang = 0; rang * REGLES_MODELES.morceau < fichier.byteLength; rang++) this.sql.exec("INSERT INTO morceau VALUES (?, ?, ?)", nom, rang, fichier.slice(rang * REGLES_MODELES.morceau, (rang + 1) * REGLES_MODELES.morceau));
+		this.ecrire(nom, fichier);
 		return true;
+	}
+};
+// src/serveur/maj.ts
+var EMPREINTE = /^[0-9a-f]{64}$/;
+function estLivraison(x) {
+	const l = x;
+	return !!l && typeof l.version === "string" && Number.isInteger(l.date) && typeof l.natif === "string" && /^https:\/\//.test(l.apk) && Array.isArray(l.fichiers) && l.fichiers.some(([nom]) => nom === "index.html") && l.fichiers.every(([nom, empreinte, octets]) => typeof nom === "string" && EMPREINTE.test(empreinte) && Number.isInteger(octets));
+}
+var RangementMaj = class extends Fichiers {
+	constructor(sql) {
+		super(sql);
+		sql.exec("CREATE TABLE IF NOT EXISTS livraison (date INTEGER PRIMARY KEY, texte TEXT NOT NULL)");
+	}
+	derniere() {
+		return this.livraisons()[0] ?? null;
+	}
+	ranger(empreinte, fichier) {
+		this.ecrire(empreinte, fichier);
+	}
+	/** Publie la version, ou renvoie les fichiers qui manquent encore. Null : une version plus récente est déjà là. */
+	publier(l) {
+		const actuelle = this.derniere();
+		if (actuelle && actuelle.date > l.date) return null;
+		const presents = new Set(this.sql.exec("SELECT DISTINCT nom FROM morceau").toArray().map((x) => x.nom));
+		const manquants = [...new Set(l.fichiers.map(([, empreinte]) => empreinte))].filter((e) => !presents.has(e));
+		if (manquants.length) return manquants;
+		this.sql.exec("INSERT OR REPLACE INTO livraison VALUES (?, ?)", l.date, JSON.stringify(l));
+		this.sql.exec("DELETE FROM livraison WHERE date NOT IN (SELECT date FROM livraison ORDER BY date DESC LIMIT ?)", REGLES_MAJ.gardees);
+		const utiles = new Set(this.livraisons().flatMap((v) => v.fichiers.map(([, empreinte]) => empreinte)));
+		for (const nom of presents) if (!utiles.has(nom)) this.sql.exec("DELETE FROM morceau WHERE nom = ?", nom);
+		return [];
+	}
+	livraisons() {
+		return this.sql.exec("SELECT texte FROM livraison ORDER BY date DESC").toArray().map((x) => JSON.parse(x.texte));
 	}
 };
 // src/serveur/index.ts
@@ -3100,7 +3153,8 @@ var serveur_default = { async fetch(demande, env) {
 		headers: ENTETES
 	});
 	if (/^\/mesures(\/|$)/.test(new URL(demande.url).pathname)) return env.MESURES ? env.MESURES.get(env.MESURES.idFromName("toutes")).fetch(demande) : repondre({ refus: "indisponible" }, 503);
-	if (new URL(demande.url).pathname.startsWith("/modeles/")) return env.MODELES ? env.MODELES.get(env.MODELES.idFromName("tous")).fetch(demande) : repondre({ refus: "indisponible" }, 503);
+	const fichiers = /^\/(modeles|maj)\//.exec(new URL(demande.url).pathname)?.[1];
+	if (fichiers) return env.MODELES ? env.MODELES.get(env.MODELES.idFromName(fichiers === "maj" ? "maj" : "tous")).fetch(demande) : repondre({ refus: "indisponible" }, 503);
 	return env.CLASSEMENT.get(env.CLASSEMENT.idFromName("mondial")).fetch(demande);
 } };
 var CETTE_RUE = "saison = ? AND niveau = ? AND ville = ? AND meteo = ?";
@@ -3152,10 +3206,24 @@ var Mesures = class {
 		return repondre(corps, status);
 	}
 };
-/** Base des modèles scellés. La liste des fichiers attendus est écrite à la compilation (vite.serveur.config.ts). */
+var tropLourd = (demande) => !(Number(demande.headers.get("Content-Length") ?? NaN) <= REGLES_MODELES.tailleMax);
+/** Le nom suit le contenu : le fichier peut être gardé sans jamais être redemandé. */
+var fichierFige = (fichier) => new Response(fichier, { headers: {
+	...ENTETES,
+	"Content-Type": "application/octet-stream",
+	"Cache-Control": "public, max-age=31536000, immutable",
+	"X-Robots-Tag": "noindex"
+} });
+/**
+* Bases de fichiers : une pour les modèles scellés, une autre pour les mises à jour de l'application d'essai. La liste des
+* modèles attendus et l'empreinte de la clé des mises à jour sont écrites à la compilation (vite.serveur.config.ts).
+*/
 var Modeles = class {
+	etat;
 	rangement;
 	limiteur = new Limiteur(REGLES_MODELES.demandesParMinute);
+	limiteurMaj = new Limiteur(REGLES_MAJ.demandesParMinute);
+	maj;
 	constructor(etat, _env = {}, attendus = {
 		"agente-corps-far-geometry-b553877b610d.modele": "2c94438db37090d889c8e1be8618f70020b6d9d781044124984c3de2fc5d676f",
 		"agente-corps-mobile-0ae85f434f36.modele": "4091739c9a5a263a06b5c8c4fd38b2c0784b3eac7e81946a16db1c9787258ddb",
@@ -3200,24 +3268,45 @@ var Modeles = class {
 		"roxy-mobile-97580213f586.modele": "e2c89ed3cde8e2c64dc99c7a2acd454914752487be4581ff75230c901e4885c9",
 		"sam-mobile-a7ab9ebaac7c.modele": "8113b62fd53b58fe2c944f44c92746132f3e0bab9cc623561d13b6f5566c2a96"
 	}) {
+		this.etat = etat;
 		this.rangement = new RangementModeles(etat.storage.sql, attendus);
 	}
+	async fetchMaj(demande, chemin) {
+		if (this.limiteurMaj.trop(demande)) return repondre({ refus: "attends" }, 429);
+		const maj = this.maj ??= new RangementMaj(this.etat.storage.sql);
+		const empreinte = chemin.startsWith("fichier/") ? chemin.slice(8) : "";
+		if (chemin !== "derniere" && !EMPREINTE.test(empreinte)) return repondre({ refus: "inconnu" }, 404);
+		if (demande.method === "GET") {
+			if (!empreinte) return repondre(maj.derniere());
+			const fichier = maj.lire(empreinte);
+			return fichier ? fichierFige(fichier) : repondre({ refus: "inconnu" }, 404);
+		}
+		if (demande.method !== "PUT") return repondre({ refus: "inconnu" }, 404);
+		const cle = (demande.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
+		if (hexa(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(cle))) !== "f38c79bdb80006b11dd9cf1e0af7fd9a8bdef8c265e8c5759dc10beddf436048") return repondre({ refus: "cle" }, 403);
+		if (tropLourd(demande)) return repondre({ refus: "taille" }, 413);
+		if (empreinte) {
+			maj.ranger(empreinte, await demande.arrayBuffer());
+			return repondre({ fait: true });
+		}
+		const livraison = await demande.json().catch(() => null);
+		if (!estLivraison(livraison)) return repondre({ refus: "illisible" }, 400);
+		const manquants = maj.publier(livraison);
+		if (!manquants) return repondre({ refus: "ancienne" }, 409);
+		return repondre(manquants.length ? { manquants } : { fait: true });
+	}
 	async fetch(demande) {
+		const maj = /^\/maj\/(.*)$/.exec(new URL(demande.url).pathname)?.[1];
+		if (maj !== void 0) return this.fetchMaj(demande, maj);
 		if (this.limiteur.trop(demande)) return repondre({ refus: "attends" }, 429);
 		const nom = /^\/modeles\/([a-z0-9-]+\.modele)$/.exec(new URL(demande.url).pathname)?.[1];
 		if (!nom) return repondre({ refus: "inconnu" }, 404);
 		if (demande.method === "GET") {
 			const fichier = this.rangement.lire(nom);
-			if (!fichier) return repondre({ refus: "inconnu" }, 404);
-			return new Response(fichier, { headers: {
-				...ENTETES,
-				"Content-Type": "application/octet-stream",
-				"Cache-Control": "public, max-age=31536000, immutable",
-				"X-Robots-Tag": "noindex"
-			} });
+			return fichier ? fichierFige(fichier) : repondre({ refus: "inconnu" }, 404);
 		}
 		if (demande.method !== "PUT") return repondre({ refus: "inconnu" }, 404);
-		if (!(Number(demande.headers.get("Content-Length") ?? NaN) <= REGLES_MODELES.tailleMax)) return repondre({ refus: "taille" }, 413);
+		if (tropLourd(demande)) return repondre({ refus: "taille" }, 413);
 		return await this.rangement.ranger(nom, await demande.arrayBuffer()) ? repondre({ fait: true }) : repondre({ refus: "inattendu" }, 403);
 	}
 };
