@@ -602,8 +602,12 @@ var REGLES_CLASSEMENT = {
 	bonusParMetre: 1.8,
 	/** Part du temps le plus court possible pour ces mètres, exigée entre le départ et l'arrivée. */
 	margeTemps: .9,
-	/** Une course se publie dans les deux heures qui suivent son départ (s). */
+	/** Une course dure deux heures au plus (s) : au-delà, attendre ne permet pas d'annoncer plus de mètres. */
 	dureeJeton: 7200,
+	/** Un record resté sur l'appareil faute de réseau est encore accepté une semaine après le départ de sa course (s). */
+	delaiEnvoi: 604800,
+	/** Records gardés sur l'appareil en attendant le réseau. */
+	enAttente: 20,
 	/** Demandes acceptées par minute et par adresse. */
 	demandesParMinute: 30
 };
@@ -3298,7 +3302,7 @@ function verifierCourse(niveau, recu, ecoule) {
 	const c = REGLES_CLASSEMENT;
 	if (!entier(score) || !entier(metres) || !estMeteo(meteo) || score <= 0) return null;
 	if (score > metres + c.bonusDepart + c.bonusParMetre * metres) return null;
-	if (ecoule > c.dureeJeton || ecoule < dureeMin(niveau, metres) * c.margeTemps) return null;
+	if (ecoule > c.delaiEnvoi || Math.min(ecoule, c.dureeJeton) < dureeMin(niveau, metres) * c.margeTemps) return null;
 	return {
 		score,
 		metres,
