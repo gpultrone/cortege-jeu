@@ -494,7 +494,34 @@ var BEAU_TEMPS = {
 	lanceurs: false,
 	flaques: false
 };
-({ ...BEAU_TEMPS }), { ...BEAU_TEMPS }, { ...BEAU_TEMPS }, { ...BEAU_TEMPS };
+var METEO_COURSE = {
+	matin: BEAU_TEMPS,
+	couchant: {
+		...BEAU_TEMPS,
+		vueAgents: 1.4,
+		tracts: 2
+	},
+	pluie: {
+		...BEAU_TEMPS,
+		adherence: .4,
+		glissade: 1.5,
+		derapage: .4,
+		flaques: true
+	},
+	neige: {
+		...BEAU_TEMPS,
+		allure: .92,
+		travers: .85,
+		poursuite: .6,
+		vitesseAgents: .55,
+		lanceurs: true
+	},
+	brume: {
+		...BEAU_TEMPS,
+		vueAgents: .5,
+		frolements: 1.5
+	}
+};
 var NIVEAUX_COURSE = {
 	facile: {
 		forceEtapes: .7,
@@ -536,6 +563,19 @@ var reglesNiveau = (n) => ({
 	...REGLES_COURSE,
 	...NIVEAUX_COURSE[n]
 });
+/**
+* Héros à débloquer (demande de Guigz, 28 décembre, §23.70). Prix en confettis : l'objet le plus cher en coûte 600, et un joueur
+* régulier en gagne 60 à 200 par jour. Les forces de l'ordre sont « assez chères », à sa demande.
+*/
+var REGLES_HEROS = {
+	prixCortege: 900,
+	prixMunicipale: 2e3,
+	prixOrdre: 2400,
+	prixGrade: 4e3,
+	/** Mystères : un marathon en tout, et autant d'obstacles frôlés. */
+	metresGinette: 42195,
+	frolementsMason: 1e3
+};
 /** Tableau des scores de la course (demande de Guigz, 22 décembre). */
 var REGLES_SCORES = {
 	/** Nombre de lignes gardées. */
@@ -575,6 +615,13 @@ var REGLES_COMPTE = {
 	tailleSauvegarde: 2e4,
 	/** Lettres et chiffres d'un pseudo, au moins ; au plus, la longueur d'un nom du tableau des scores. */
 	pseudoMin: 3
+};
+/** Remboursements de Google Play (conception §23.71). */
+var REGLES_ACHATS = {
+	/** Temps entre deux lectures de la liste des remboursements : bien en dessous des 6 000 demandes par jour permises. */
+	releveMs: 36e5,
+	/** Nouvel essai quand Google n'a pas répondu. */
+	releveRateMs: 3e5
 };
 /** Codes promo (conception §23.55). */
 var REGLES_CODES = {
@@ -664,6 +711,433 @@ function refusPseudo(pseudo) {
 	if (!/^[\p{Script=Latin}0-9 ._'’-]*$/u.test(pseudo)) return "signes";
 	return clePseudo(pseudo).length < REGLES_COMPTE.pseudoMin ? "court" : null;
 }
+// src/engine/course/parcours.ts
+var ETAPES = [
+	{
+		nom: "L’échauffement",
+		force: .08,
+		suite: {
+			decouvrir: [
+				"barriere",
+				"camion",
+				"surprise",
+				"plots"
+			],
+			repeter: [
+				"barriere",
+				"camion",
+				"surprise"
+			],
+			combiner: [
+				"barriere",
+				"plots",
+				"murs",
+				"camion"
+			],
+			souffler: ["barriere"]
+		}
+	},
+	{
+		nom: "Les agents",
+		force: .25,
+		suite: {
+			decouvrir: [
+				"agent",
+				"camion",
+				"barriere"
+			],
+			repeter: [
+				"patrouille",
+				"plots",
+				"agent"
+			],
+			combiner: [
+				"fourche",
+				"remorque",
+				"camion",
+				"patrouille"
+			],
+			souffler: ["murs", "barriere"]
+		}
+	},
+	{
+		nom: "Les fourgons",
+		force: .41,
+		suite: {
+			decouvrir: [
+				"barrage",
+				"barriere",
+				"chicane"
+			],
+			repeter: [
+				"plots",
+				"cache",
+				"murs",
+				"remorque",
+				"agent"
+			],
+			combiner: [
+				"camion",
+				"patrouille",
+				"fourche",
+				"barrage"
+			],
+			souffler: ["surprise"]
+		}
+	},
+	{
+		nom: "Les passages serrés",
+		force: .6,
+		suite: {
+			decouvrir: [
+				"etau",
+				"camion",
+				"plots"
+			],
+			repeter: [
+				"patrouille",
+				"chicane",
+				"murs",
+				"barriere",
+				"agent"
+			],
+			combiner: [
+				"cache",
+				"etau",
+				"fourche",
+				"barrage",
+				"patrouille"
+			],
+			souffler: [
+				"murs",
+				"remorque",
+				"barriere"
+			]
+		}
+	},
+	{
+		nom: "Le grand cortège",
+		force: .81,
+		suite: {
+			decouvrir: [
+				"agent",
+				"chicane",
+				"plots"
+			],
+			repeter: [
+				"patrouille",
+				"surprise",
+				"cache",
+				"etau"
+			],
+			combiner: [
+				"fourche",
+				"agent",
+				"murs",
+				"barrage",
+				"remorque",
+				"patrouille",
+				"etau"
+			],
+			souffler: ["barriere", "plots"]
+		}
+	}
+];
+/** Toutes les rangées, puis celles de la dernière étape, qui se répètent. */
+function derouler(avecMurs) {
+	const deroule = ETAPES.map((e, n) => Object.keys(e.suite).flatMap((phase) => e.suite[phase].filter((m) => avecMurs || m !== "murs").map((motif) => ({
+		motif,
+		phase,
+		n
+	}))));
+	return {
+		premiers: deroule.flat(),
+		boucle: deroule[deroule.length - 1]
+	};
+}
+derouler(true);
+derouler(false);
+// src/engine/course/meteo.ts
+var FICHES_METEO = {
+	matin: {
+		icone: "🌤️",
+		titre: "Beau temps",
+		resume: "Rue sèche : la course de référence",
+		atout: "Rien ne glisse, on voit loin",
+		tracas: "Les agents aussi sont en forme"
+	},
+	couchant: {
+		icone: "🌇",
+		titre: "Heure dorée",
+		resume: "Tracts doublés, mais on te voit de loin",
+		atout: "Chaque tract vaut double",
+		tracas: "Ton ombre te trahit : les agents te voient de plus loin"
+	},
+	pluie: {
+		icone: "🌧️",
+		titre: "Ça glisse !",
+		resume: "Ça glisse, pour toi comme pour les agents",
+		atout: "Longues glissades, et des agents dérapent tout seuls",
+		tracas: "Tu dérapes, et les flaques t’éclaboussent"
+	},
+	neige: {
+		icone: "❄️",
+		titre: "Pas feutrés",
+		resume: "Tout le monde ralentit, surtout les agents",
+		atout: "Les agents s’enfoncent et le chef abandonne vite",
+		tracas: "Tu cours moins vite, gare aux boules de neige"
+	},
+	brume: {
+		icone: "🌫️",
+		titre: "Ni vu ni connu",
+		resume: "On te voit tard, mais tu vois tard aussi",
+		atout: "Les agents te repèrent tard, frôler rapporte plus",
+		tracas: "Les repères n’apparaissent qu’au dernier moment"
+	}
+};
+// src/engine/course/course.ts
+/** Vitesse de base (m/s) à une distance donnée. */
+var vitesseA = (r, z) => r.vitesseDepart + (r.vitesseMax - r.vitesseDepart) * Math.min(1, z / r.distanceVitesseMax);
+// src/engine/tournee/villes.ts
+/** Pour ouvrir une ville : sa fiche dans src/ui/course/themes/, puis `prete: true` ici. Ne jamais changer une clé. */
+var ROUTE = [
+	{
+		cle: "italie",
+		nom: "Italie",
+		lieu: "en Italie",
+		prete: true,
+		seuil: 400,
+		missions: [
+			{
+				mesure: "metres",
+				cible: 3e3
+			},
+			{
+				mesure: "tracts",
+				cible: 40
+			},
+			{
+				mesure: "exploits",
+				cible: 8
+			}
+		],
+		objet: "tete-canotier",
+		personnages: []
+	},
+	{
+		cle: "paris",
+		nom: "Paris",
+		lieu: "à Paris",
+		prete: true,
+		seuil: 500,
+		missions: [
+			{
+				mesure: "metres",
+				cible: 4e3
+			},
+			{
+				mesure: "frolements",
+				cible: 60
+			},
+			{
+				mesure: "fourgons",
+				cible: 1
+			}
+		],
+		objet: "tete-tour-baguettes",
+		personnages: []
+	},
+	{
+		cle: "londres",
+		nom: "Londres",
+		lieu: "à Londres",
+		prete: true,
+		seuil: 600,
+		missions: [
+			{
+				mesure: "metres",
+				cible: 5e3
+			},
+			{
+				mesure: "tracts",
+				cible: 80
+			},
+			{
+				mesure: "sansTrebucher",
+				cible: 400
+			}
+		],
+		objet: "tete-theiere",
+		personnages: []
+	},
+	{
+		cle: "barcelone",
+		nom: "Barcelone",
+		lieu: "à Barcelone",
+		prete: true,
+		seuil: 700,
+		missions: [
+			{
+				mesure: "metres",
+				cible: 6e3
+			},
+			{
+				mesure: "exploits",
+				cible: 20
+			},
+			{
+				mesure: "etape",
+				cible: 3
+			}
+		],
+		objet: "tete-lezard",
+		personnages: ["Fatou"]
+	},
+	{
+		cle: "new-york",
+		nom: "New York",
+		lieu: "à New York",
+		prete: true,
+		seuil: 750,
+		missions: [
+			{
+				mesure: "metres",
+				cible: 7e3
+			},
+			{
+				mesure: "frolements",
+				cible: 120
+			},
+			{
+				mesure: "fourgons",
+				cible: 2
+			}
+		],
+		objet: "tete-gratte-ciel",
+		personnages: ["Otto"]
+	},
+	{
+		cle: "berlin",
+		nom: "Berlin",
+		lieu: "à Berlin",
+		prete: true,
+		seuil: 800,
+		missions: [
+			{
+				mesure: "metres",
+				cible: 8e3
+			},
+			{
+				mesure: "exploits",
+				cible: 30
+			},
+			{
+				mesure: "sansTrebucher",
+				cible: 500
+			}
+		],
+		objet: "tete-bretzel",
+		personnages: ["Kenji"]
+	},
+	{
+		cle: "tokyo",
+		nom: "Tokyo",
+		lieu: "à Tokyo",
+		prete: true,
+		seuil: 900,
+		missions: [
+			{
+				mesure: "metres",
+				cible: 9e3
+			},
+			{
+				mesure: "tracts",
+				cible: 150
+			},
+			{
+				mesure: "etape",
+				cible: 4
+			}
+		],
+		objet: "tete-chat",
+		personnages: ["Monsieur Croissant"]
+	}
+];
+/**
+* Le calendrier. Plusieurs fêtes peuvent tomber le même jour. Pour en ajouter une : une ligne ici, son objet au catalogue avec
+* `aGagner`, et sa rue s'il en faut une. Ne jamais retirer ni renommer une fête passée : les sauvegardes la citent.
+*/
+var EVENEMENTS = [{
+	id: "noel-2026",
+	ville: "noel",
+	nom: "Village de Noël",
+	court: "Noël",
+	courir: "Courir au village",
+	tracts: "cadeaux",
+	debut: "2026-12-01",
+	fin: "2027-01-06",
+	personnage: {
+		cle: "pere-noel",
+		nom: "le Père Noël"
+	},
+	cadeaux: [
+		{
+			mesure: "courses",
+			cible: 1,
+			gain: { sorte: "confettis" }
+		},
+		{
+			mesure: "tracts",
+			cible: 40,
+			gain: {
+				sorte: "article",
+				id: "tete-lutin"
+			}
+		},
+		{
+			mesure: "metres",
+			cible: 3e3,
+			gain: { sorte: "passe" }
+		}
+	]
+}, {
+	id: "reveillon-2026",
+	nom: "Le Réveillon",
+	court: "Réveillon",
+	courir: "Courir vers 2027",
+	debut: "2026-12-31",
+	fin: "2027-01-02",
+	feux: true,
+	bandeaux: ["Dernière manif de 2026 !", "Bonne résolution : râler mieux"],
+	cadeaux: [
+		{
+			mesure: "courses",
+			cible: 1,
+			gain: { sorte: "confettis" }
+		},
+		{
+			mesure: "tracts",
+			cible: 30,
+			gain: {
+				sorte: "article",
+				id: "tete-paillettes"
+			}
+		},
+		{
+			mesure: "metres",
+			cible: 2e3,
+			gain: { sorte: "passe" }
+		}
+	]
+}];
+/** Rues où un record compte au classement mondial. « grande-rue » : l'ancienne rue, sans ville. */
+var VILLES_RECORDS = [.../* @__PURE__ */ new Set([
+	...ROUTE.map((v) => v.cle),
+	...EVENEMENTS.flatMap((e) => e.ville ? [e.ville] : []),
+	"grande-rue"
+])];
+Object.keys(METEO_COURSE);
+REGLES_HEROS.prixCortege, REGLES_HEROS.prixCortege, REGLES_HEROS.metresGinette, REGLES_HEROS.prixMunicipale, REGLES_HEROS.prixOrdre, REGLES_HEROS.prixOrdre, REGLES_HEROS.prixOrdre, REGLES_HEROS.prixGrade, REGLES_HEROS.frolementsMason;
 // src/engine/boutique/catalogue.ts
 var EMPLACEMENTS = [
 	"pancarte",
@@ -877,6 +1351,124 @@ var CATALOGUE = [
 		nom: "Écharpe rayée",
 		prix: 220,
 		valeur: ["#EDC25E", "#C4452F"]
+	},
+	{
+		id: "echarpe-bouteille",
+		emplacement: "echarpe",
+		nom: "Écharpe vert bouteille",
+		prix: 80,
+		valeur: ["#1F5B42"]
+	},
+	{
+		id: "echarpe-lavande",
+		emplacement: "echarpe",
+		nom: "Écharpe lavande",
+		prix: 80,
+		valeur: ["#A08FCB"]
+	},
+	{
+		id: "echarpe-turquoise",
+		emplacement: "echarpe",
+		nom: "Écharpe turquoise",
+		prix: 90,
+		valeur: ["#2AA7A5"]
+	},
+	{
+		id: "echarpe-cravate",
+		emplacement: "echarpe",
+		nom: "Cravate de travers",
+		prix: 100,
+		valeur: ["#2E4470", "#EDC25E"]
+	},
+	{
+		id: "echarpe-noeud-papillon",
+		emplacement: "echarpe",
+		nom: "Nœud papillon",
+		prix: 110,
+		valeur: ["#C4352B", "#FBF4E6"]
+	},
+	{
+		id: "echarpe-pois",
+		emplacement: "echarpe",
+		nom: "Écharpe à pois",
+		prix: 130,
+		valeur: ["#2F4F86", "#FBF4E6"]
+	},
+	{
+		id: "echarpe-ecossaise",
+		emplacement: "echarpe",
+		nom: "Écharpe écossaise",
+		prix: 150,
+		valeur: [
+			"#B5322B",
+			"#1E3B35",
+			"#F0C04A"
+		]
+	},
+	{
+		id: "echarpe-collier-fleurs",
+		emplacement: "echarpe",
+		nom: "Collier de fleurs",
+		prix: 160,
+		valeur: [
+			"#F0648C",
+			"#FFF3E4",
+			"#F59A3C",
+			"#F7D354",
+			"#F2B51E"
+		]
+	},
+	{
+		id: "echarpe-arc-en-ciel",
+		emplacement: "echarpe",
+		nom: "Écharpe arc-en-ciel",
+		prix: 200,
+		valeur: [
+			"#D8433B",
+			"#EE8B34",
+			"#F2CB45",
+			"#56A85A",
+			"#3F7FC4",
+			"#8358A8"
+		]
+	},
+	{
+		id: "echarpe-fanions",
+		emplacement: "echarpe",
+		nom: "Guirlande de fanions",
+		prix: 240,
+		valeur: [
+			"#D8433B",
+			"#F2CB45",
+			"#3F9A8C",
+			"#F7EFE0",
+			"#4F6FA3"
+		]
+	},
+	{
+		id: "echarpe-boa",
+		emplacement: "echarpe",
+		nom: "Boa en plumes",
+		prix: 280,
+		valeur: [
+			"#E8508F",
+			"#F58BB6",
+			"#D63B7C"
+		]
+	},
+	{
+		id: "echarpe-infinie",
+		emplacement: "echarpe",
+		nom: "Écharpe infinie de Mamie",
+		prix: 320,
+		valeur: [
+			"#C4452F",
+			"#EDC25E",
+			"#5C8C7A",
+			"#A08FCB",
+			"#F0E2C8",
+			"#D9733A"
+		]
 	},
 	{
 		id: "trainee-aucune",
@@ -1509,7 +2101,10 @@ var GooglePlay = class {
 	get reel() {
 		return this.env.PLAY_REEL === "oui";
 	}
-	/** L'achat de ce jeton, ou null si Google ne le connaît pas ; échoue si Google est injoignable. */
+	/**
+	* L'achat de ce jeton, ou null si Google ne le connaît pas ; échoue si Google est injoignable. La question porte toujours sur
+	* notre paquet : un reçu d'un autre jeu y est inconnu.
+	*/
 	async lire(jeton, rachetable) {
 		const r = await this.appeler(`productsv2/tokens/${encodeURIComponent(jeton)}`);
 		if ([
@@ -1519,13 +2114,14 @@ var GooglePlay = class {
 		].includes(r.status)) return null;
 		if (!r.ok) throw new Error(`Google Play : ${r.status}`);
 		const a = await r.json();
-		const etat = a.purchaseStateContext?.purchaseState;
+		const lignes = a.productLineItem ?? [];
+		const etat = lignes.length > 0 && lignes.every((l) => l.productOfferDetails?.refundableQuantity === 0) ? "CANCELLED" : a.purchaseStateContext?.purchaseState;
 		return {
 			etat: etat === "PURCHASED" ? "paye" : etat === "PENDING" ? "attente" : "annule",
-			produits: (a.productLineItem ?? []).flatMap((l) => l.productId ? [l.productId] : []),
+			produits: lignes.flatMap((l) => l.productId ? [l.productId] : []),
 			compte: a.obfuscatedExternalAccountId ?? "",
 			essai: !!a.testPurchaseContext,
-			confirme: rachetable ? a.productLineItem?.[0]?.productOfferDetails?.consumptionState === "CONSUMPTION_STATE_CONSUMED" : a.acknowledgementState === "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED"
+			confirme: rachetable ? lignes[0]?.productOfferDetails?.consumptionState === "CONSUMPTION_STATE_CONSUMED" : a.acknowledgementState === "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED"
 		};
 	}
 	/**
@@ -1538,6 +2134,22 @@ var GooglePlay = class {
 			body: rachetable ? void 0 : "{}"
 		});
 		if (!r.ok) throw new Error(`Google Play : ${r.status}`);
+	}
+	/**
+	* Jetons des achats remboursés, annulés ou contestés à la banque ces trente derniers jours. Le compte de service doit pouvoir
+	* lire les données financières dans la Play Console. https://developers.google.com/android-publisher/voided-purchases
+	*/
+	async rembourses() {
+		const jetons = [];
+		let page = "";
+		do {
+			const r = await this.appeler(`voidedpurchases${page && `?token=${encodeURIComponent(page)}`}`);
+			if (!r.ok) throw new Error(`Google Play : ${r.status}`);
+			const l = await r.json();
+			jetons.push(...(l.voidedPurchases ?? []).flatMap((x) => x.purchaseToken ? [x.purchaseToken] : []));
+			page = l.tokenPagination?.nextPageToken ?? "";
+		} while (page);
+		return jetons;
 	}
 	async appeler(chemin, options = {}) {
 		const adresse = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${encodeURIComponent(this.env.PLAY_PAQUET)}/purchases/${chemin}`;
@@ -1596,24 +2208,45 @@ var Achats = class {
 	sql;
 	signer;
 	play;
+	/** Prochaine demande à Google de la liste des remboursements. */
+	prochainReleve = 0;
 	constructor(sql, env, signer) {
 		this.sql = sql;
 		this.signer = signer;
 		this.play = new GooglePlay(env);
 		this.sql.exec("CREATE TABLE IF NOT EXISTS achat (cle TEXT PRIMARY KEY, compte TEXT NOT NULL, produit TEXT NOT NULL, essai INTEGER NOT NULL, date INTEGER NOT NULL)");
 		this.sql.exec("CREATE INDEX IF NOT EXISTS achat_compte ON achat (compte)");
+		this.sql.exec("CREATE TABLE IF NOT EXISTS achat_rembourse (cle TEXT PRIMARY KEY, date INTEGER NOT NULL)");
 	}
-	lister(compte) {
+	async lister(compte) {
+		await this.relever();
 		return {
 			corps: {
-				achats: this.sql.exec("SELECT cle, produit FROM achat WHERE compte = ? ORDER BY date", compte).toArray().map((l) => ({
+				achats: this.sql.exec("SELECT a.cle, a.produit, r.cle AS rembourse FROM achat a LEFT JOIN achat_rembourse r ON r.cle = a.cle WHERE a.compte = ? ORDER BY a.date", compte).toArray().map((l) => ({
 					id: numeroAchat(l.cle),
-					produit: l.produit
+					produit: l.produit,
+					...l.rembourse ? { rembourse: true } : {}
 				})),
 				caisse: this.caisse(compte)
 			},
 			status: 200
 		};
+	}
+	/**
+	* Note les achats que Google a remboursés, au plus une fois par heure pour tout le jeu. Google garde sa liste trente jours : il
+	* suffit qu'un joueur ouvre la boutique dans le mois. S'il ne répond pas, la boutique marche quand même et on réessaie bientôt.
+	*/
+	async relever() {
+		if (!this.play.ouvert || Date.now() < this.prochainReleve) return;
+		this.prochainReleve = Date.now() + REGLES_ACHATS.releveMs;
+		try {
+			for (const jeton of await this.play.rembourses()) {
+				const cle = await this.signer(`achat:${jeton}`);
+				this.sql.exec("INSERT OR IGNORE INTO achat_rembourse SELECT cle, ? FROM achat WHERE cle = ?", Date.now(), cle);
+			}
+		} catch {
+			this.prochainReleve = Date.now() + REGLES_ACHATS.releveRateMs;
+		}
 	}
 	/**
 	* Pendant le test fermé, la vraie fenêtre de Google ne s'ouvre qu'à ceux qui ont utilisé un code de testeur : tout autre joueur
@@ -1630,6 +2263,7 @@ var Achats = class {
 		const o = typeof produit === "string" ? offre(produit) : void 0;
 		if (!o || typeof jeton !== "string" || !jeton || jeton.length > 1e3) return refuser$3("illisible", 400);
 		const cle = await this.signer(`achat:${jeton}`);
+		if (this.sql.exec("SELECT 1 AS oui FROM achat_rembourse WHERE cle = ?", cle).toArray().length) return refuser$3("achat", 403);
 		let achat;
 		try {
 			achat = await this.play.lire(jeton, rachetable(o));
@@ -1655,6 +2289,7 @@ var Achats = class {
 		};
 	}
 	oublier(compte) {
+		this.sql.exec("DELETE FROM achat_rembourse WHERE cle IN (SELECT cle FROM achat WHERE compte = ?)", compte);
 		this.sql.exec("DELETE FROM achat WHERE compte = ?", compte);
 	}
 };
@@ -2549,7 +3184,10 @@ var Comptes = class {
 		if (typeof recu.envoi !== "string" || !UUID.test(recu.envoi) || !recu.sauvegarde || typeof recu.sauvegarde !== "object") return refuser("illisible", 400);
 		const articles = (s) => Number(s.articles) || 0;
 		if (compte.sauvegarde && articles(recu.sauvegarde) < articles(JSON.parse(String(compte.sauvegarde)))) return refuser("ancien", 409);
-		const livres = (s) => Object.keys(s.boutique?.achatsLivres ?? {});
+		const livres = (s) => {
+			const b = s.boutique;
+			return [...Object.keys(b?.achatsLivres ?? {}), ...Object.keys(b?.achatsRembourses ?? {}).map((x) => `rembourse:${x}`)];
+		};
 		if (compte.sauvegarde) {
 			const recus = new Set(livres(recu.sauvegarde));
 			if (livres(JSON.parse(String(compte.sauvegarde))).some((x) => !recus.has(x))) return refuser("ancien", 409);
@@ -2640,431 +3278,6 @@ var Comptes = class {
 		});
 	}
 };
-// src/engine/course/parcours.ts
-var ETAPES = [
-	{
-		nom: "L’échauffement",
-		force: .08,
-		suite: {
-			decouvrir: [
-				"barriere",
-				"camion",
-				"surprise",
-				"plots"
-			],
-			repeter: [
-				"barriere",
-				"camion",
-				"surprise"
-			],
-			combiner: [
-				"barriere",
-				"plots",
-				"murs",
-				"camion"
-			],
-			souffler: ["barriere"]
-		}
-	},
-	{
-		nom: "Les agents",
-		force: .25,
-		suite: {
-			decouvrir: [
-				"agent",
-				"camion",
-				"barriere"
-			],
-			repeter: [
-				"patrouille",
-				"plots",
-				"agent"
-			],
-			combiner: [
-				"fourche",
-				"remorque",
-				"camion",
-				"patrouille"
-			],
-			souffler: ["murs", "barriere"]
-		}
-	},
-	{
-		nom: "Les fourgons",
-		force: .41,
-		suite: {
-			decouvrir: [
-				"barrage",
-				"barriere",
-				"chicane"
-			],
-			repeter: [
-				"plots",
-				"cache",
-				"murs",
-				"remorque",
-				"agent"
-			],
-			combiner: [
-				"camion",
-				"patrouille",
-				"fourche",
-				"barrage"
-			],
-			souffler: ["surprise"]
-		}
-	},
-	{
-		nom: "Les passages serrés",
-		force: .6,
-		suite: {
-			decouvrir: [
-				"etau",
-				"camion",
-				"plots"
-			],
-			repeter: [
-				"patrouille",
-				"chicane",
-				"murs",
-				"barriere",
-				"agent"
-			],
-			combiner: [
-				"cache",
-				"etau",
-				"fourche",
-				"barrage",
-				"patrouille"
-			],
-			souffler: [
-				"murs",
-				"remorque",
-				"barriere"
-			]
-		}
-	},
-	{
-		nom: "Le grand cortège",
-		force: .81,
-		suite: {
-			decouvrir: [
-				"agent",
-				"chicane",
-				"plots"
-			],
-			repeter: [
-				"patrouille",
-				"surprise",
-				"cache",
-				"etau"
-			],
-			combiner: [
-				"fourche",
-				"agent",
-				"murs",
-				"barrage",
-				"remorque",
-				"patrouille",
-				"etau"
-			],
-			souffler: ["barriere", "plots"]
-		}
-	}
-];
-/** Toutes les rangées, puis celles de la dernière étape, qui se répètent. */
-function derouler(avecMurs) {
-	const deroule = ETAPES.map((e, n) => Object.keys(e.suite).flatMap((phase) => e.suite[phase].filter((m) => avecMurs || m !== "murs").map((motif) => ({
-		motif,
-		phase,
-		n
-	}))));
-	return {
-		premiers: deroule.flat(),
-		boucle: deroule[deroule.length - 1]
-	};
-}
-derouler(true);
-derouler(false);
-// src/engine/course/meteo.ts
-var FICHES_METEO = {
-	matin: {
-		icone: "🌤️",
-		titre: "Beau temps",
-		resume: "Rue sèche : la course de référence",
-		atout: "Rien ne glisse, on voit loin",
-		tracas: "Les agents aussi sont en forme"
-	},
-	couchant: {
-		icone: "🌇",
-		titre: "Heure dorée",
-		resume: "Tracts doublés, mais on te voit de loin",
-		atout: "Chaque tract vaut double",
-		tracas: "Ton ombre te trahit : les agents te voient de plus loin"
-	},
-	pluie: {
-		icone: "🌧️",
-		titre: "Ça glisse !",
-		resume: "Ça glisse, pour toi comme pour les agents",
-		atout: "Longues glissades, et des agents dérapent tout seuls",
-		tracas: "Tu dérapes, et les flaques t’éclaboussent"
-	},
-	neige: {
-		icone: "❄️",
-		titre: "Pas feutrés",
-		resume: "Tout le monde ralentit, surtout les agents",
-		atout: "Les agents s’enfoncent et le chef abandonne vite",
-		tracas: "Tu cours moins vite, gare aux boules de neige"
-	},
-	brume: {
-		icone: "🌫️",
-		titre: "Ni vu ni connu",
-		resume: "On te voit tard, mais tu vois tard aussi",
-		atout: "Les agents te repèrent tard, frôler rapporte plus",
-		tracas: "Les repères n’apparaissent qu’au dernier moment"
-	}
-};
-// src/engine/course/course.ts
-/** Vitesse de base (m/s) à une distance donnée. */
-var vitesseA = (r, z) => r.vitesseDepart + (r.vitesseMax - r.vitesseDepart) * Math.min(1, z / r.distanceVitesseMax);
-// src/engine/tournee/villes.ts
-/** Pour ouvrir une ville : sa fiche dans src/ui/course/themes/, puis `prete: true` ici. Ne jamais changer une clé. */
-var ROUTE = [
-	{
-		cle: "italie",
-		nom: "Italie",
-		lieu: "en Italie",
-		prete: true,
-		seuil: 400,
-		missions: [
-			{
-				mesure: "metres",
-				cible: 3e3
-			},
-			{
-				mesure: "tracts",
-				cible: 40
-			},
-			{
-				mesure: "exploits",
-				cible: 8
-			}
-		],
-		objet: "tete-canotier",
-		personnages: []
-	},
-	{
-		cle: "paris",
-		nom: "Paris",
-		lieu: "à Paris",
-		prete: true,
-		seuil: 500,
-		missions: [
-			{
-				mesure: "metres",
-				cible: 4e3
-			},
-			{
-				mesure: "frolements",
-				cible: 60
-			},
-			{
-				mesure: "fourgons",
-				cible: 1
-			}
-		],
-		objet: "tete-tour-baguettes",
-		personnages: []
-	},
-	{
-		cle: "londres",
-		nom: "Londres",
-		lieu: "à Londres",
-		prete: true,
-		seuil: 600,
-		missions: [
-			{
-				mesure: "metres",
-				cible: 5e3
-			},
-			{
-				mesure: "tracts",
-				cible: 80
-			},
-			{
-				mesure: "sansTrebucher",
-				cible: 400
-			}
-		],
-		objet: "tete-theiere",
-		personnages: []
-	},
-	{
-		cle: "barcelone",
-		nom: "Barcelone",
-		lieu: "à Barcelone",
-		prete: true,
-		seuil: 700,
-		missions: [
-			{
-				mesure: "metres",
-				cible: 6e3
-			},
-			{
-				mesure: "exploits",
-				cible: 20
-			},
-			{
-				mesure: "etape",
-				cible: 3
-			}
-		],
-		objet: "tete-lezard",
-		personnages: ["Fatou"]
-	},
-	{
-		cle: "new-york",
-		nom: "New York",
-		lieu: "à New York",
-		prete: true,
-		seuil: 750,
-		missions: [
-			{
-				mesure: "metres",
-				cible: 7e3
-			},
-			{
-				mesure: "frolements",
-				cible: 120
-			},
-			{
-				mesure: "fourgons",
-				cible: 2
-			}
-		],
-		objet: "tete-gratte-ciel",
-		personnages: ["Otto"]
-	},
-	{
-		cle: "berlin",
-		nom: "Berlin",
-		lieu: "à Berlin",
-		prete: true,
-		seuil: 800,
-		missions: [
-			{
-				mesure: "metres",
-				cible: 8e3
-			},
-			{
-				mesure: "exploits",
-				cible: 30
-			},
-			{
-				mesure: "sansTrebucher",
-				cible: 500
-			}
-		],
-		objet: "tete-bretzel",
-		personnages: ["Kenji"]
-	},
-	{
-		cle: "tokyo",
-		nom: "Tokyo",
-		lieu: "à Tokyo",
-		prete: false,
-		seuil: 900,
-		missions: [
-			{
-				mesure: "metres",
-				cible: 9e3
-			},
-			{
-				mesure: "tracts",
-				cible: 150
-			},
-			{
-				mesure: "etape",
-				cible: 4
-			}
-		],
-		objet: "tete-chat",
-		personnages: ["Monsieur Croissant"]
-	}
-];
-/**
-* Le calendrier. Plusieurs fêtes peuvent tomber le même jour. Pour en ajouter une : une ligne ici, son objet au catalogue avec
-* `aGagner`, et sa rue s'il en faut une. Ne jamais retirer ni renommer une fête passée : les sauvegardes la citent.
-*/
-var EVENEMENTS = [{
-	id: "noel-2026",
-	ville: "noel",
-	nom: "Village de Noël",
-	court: "Noël",
-	courir: "Courir au village",
-	tracts: "cadeaux",
-	debut: "2026-12-01",
-	fin: "2027-01-06",
-	personnage: {
-		cle: "pere-noel",
-		nom: "le Père Noël"
-	},
-	cadeaux: [
-		{
-			mesure: "courses",
-			cible: 1,
-			gain: { sorte: "confettis" }
-		},
-		{
-			mesure: "tracts",
-			cible: 40,
-			gain: {
-				sorte: "article",
-				id: "tete-lutin"
-			}
-		},
-		{
-			mesure: "metres",
-			cible: 3e3,
-			gain: { sorte: "passe" }
-		}
-	]
-}, {
-	id: "reveillon-2026",
-	nom: "Le Réveillon",
-	court: "Réveillon",
-	courir: "Courir vers 2027",
-	debut: "2026-12-31",
-	fin: "2027-01-02",
-	feux: true,
-	bandeaux: ["Dernière manif de 2026 !", "Bonne résolution : râler mieux"],
-	cadeaux: [
-		{
-			mesure: "courses",
-			cible: 1,
-			gain: { sorte: "confettis" }
-		},
-		{
-			mesure: "tracts",
-			cible: 30,
-			gain: {
-				sorte: "article",
-				id: "tete-paillettes"
-			}
-		},
-		{
-			mesure: "metres",
-			cible: 2e3,
-			gain: { sorte: "passe" }
-		}
-	]
-}];
-/** Rues où un record compte au classement mondial. « grande-rue » : l'ancienne rue, sans ville. */
-var VILLES_RECORDS = [.../* @__PURE__ */ new Set([
-	...ROUTE.map((v) => v.cle),
-	...EVENEMENTS.flatMap((e) => e.ville ? [e.ville] : []),
-	"grande-rue"
-])];
 // src/serveur/controle.ts
 var estNiveau = (n) => typeof n === "string" && Object.hasOwn(NIVEAUX_COURSE, n);
 var estVille = (v) => typeof v === "string" && VILLES_RECORDS.includes(v);
@@ -3248,18 +3461,18 @@ var Modeles = class {
 	limiteurMaj = new Limiteur(REGLES_MAJ.demandesParMinute);
 	maj;
 	constructor(etat, _env = {}, attendus = {
-		"agente-corps-far-geometry-b553877b610d.modele": "2c94438db37090d889c8e1be8618f70020b6d9d781044124984c3de2fc5d676f",
-		"agente-corps-mobile-0ae85f434f36.modele": "4091739c9a5a263a06b5c8c4fd38b2c0784b3eac7e81946a16db1c9787258ddb",
-		"agente-corps-shadow-geometry-522bf37c58ec.modele": "9249e7c2622d8772d1cdc3c261ead55ef66e8aad2f5834cf702e3172d3f32113",
-		"barcelone-agent-far-geometry-275226cff5dd.modele": "3c6d95e7b7f1f02ded87bfec7f255e995c1c18c03e12156ee6ce3d302effed93",
-		"barcelone-agent-mobile-60f959ddc56c.modele": "875fb78a00ce2cd4afcc1f5f718de3c157668c83eae90a583068851b6bfa8a15",
-		"barcelone-agent-shadow-geometry-bc67b1a01a7c.modele": "52eb39f30cfbb758fc0d3d92929a6be610f7c01df08c5ff6e1f776de810d83c9",
-		"barcelone-sergent-mobile-e100f347d0bc.modele": "341bad7559aeb7fe0d27c5514d34feab912363c4427907f109f6bd35db4b49f5",
-		"berlin-agent-far-geometry-9a9fd35fc4fb.modele": "573e48c49af08e9aee36c10a6bb69386cba06b780bc9e450d4dea1fe787363c9",
-		"berlin-agent-mobile-49b5f12b83d9.modele": "d1de57d34d5ddecef071bd374ee120ea7097d027a700f83dc2dfcc73c01a49df",
-		"berlin-agent-shadow-geometry-08c9b8b7f19c.modele": "d373771069cb8fe399a433c3c9eefd9ba0098107048c926f0204da98092f3ef2",
-		"berlin-chef-mobile-59a87a575ca5.modele": "eaf4f91408f422c61ec85aaa9dc0019e149e4085bcc0e0b7ac29634420635f4c",
-		"bruno-mobile-89555d2f243a.modele": "096b4cbcc6d63bb6afca71d03f190e1d7eada0e56e9fd35c1dfc1378482a6c65",
+		"agente-corps-far-geometry-354b011660f7.modele": "8e57bcba26ea28c57728c7a96cd2299923b6cd8eab7c4551e3a1e016f8c9a4c8",
+		"agente-corps-mobile-12620ad60ac2.modele": "a1d982be2932c60d810820c6c6da41657b9540cc5fbbe18ce3fa49ee3f1de7f9",
+		"agente-corps-shadow-geometry-a58d5f38e521.modele": "3ac9a0675c390e4e914f61fbf9c2a53c42f9307a58c92a42d39ff7e199c0d769",
+		"barcelone-agent-far-geometry-b25a953cdfc8.modele": "b955e389b550e1175f09f7178c9fed37d6a90883d33e029b5abe95969e57459a",
+		"barcelone-agent-mobile-4e04479c1511.modele": "c6c30ff3331d8e58c0bfa4935d802849db0b458cd71d9b35f76abd744e907252",
+		"barcelone-agent-shadow-geometry-d4c8e52a4d23.modele": "0b96a15fbe4cad19c7da27f479b06548b055d6487bebcf2b5ea500b10014a678",
+		"barcelone-sergent-mobile-994ab55530d4.modele": "4e926dcc164833685976c7e67dc9361da2d3f613088b458992e610619f3b37be",
+		"berlin-agent-far-geometry-a64ae4536636.modele": "5718580028af20fdd65108db4fc889acf51ebc7a23eac4456d96eff6e29a2804",
+		"berlin-agent-mobile-6ccc0ec4a897.modele": "57462f760fe5998a5f7cea4241e22eebf176d1772365b8995a8072d5be1479a3",
+		"berlin-agent-shadow-geometry-b84db596c1ce.modele": "dfccaf1478a8fccd2014acf4d182ebeac11340894b4c863aa1ddfd805f196e3e",
+		"berlin-chef-mobile-335e37f61bdb.modele": "1bc4f8f10fd90861824df2fd4938f1ebb0e259c93e690b84da1c9211724371af",
+		"bruno-mobile-de78fa68712e.modele": "291a6fde2e4fe6346ee99306759d797ee8cc9138481f0767aba9b00f971f4d79",
 		"gestes-agente-corps-mobile-b29fa51a26a5.modele": "64722e37759857aa0758af4ffba69730e7fd15519646c03ba5da8d0825709cbd",
 		"gestes-bruno-mobile-bc06062d6f87.modele": "41c03a285c9a1bd36fc1c5d4df22951e015fbf83b35da6eed89fbf4971cde445",
 		"gestes-londres-dialogue-mobile-d07d556b8805.modele": "cfc1a5a94071feb53f023a985ee4ae826e3608181850fdd378fff55300c6604a",
@@ -3270,26 +3483,31 @@ var Modeles = class {
 		"gestes-renfort-vert-mobile-d6abcfddfeed.modele": "a6ae791b4ca5b4c486ca3ab6d920918be0be7756c3fc030ec3a2b3abb75aae4f",
 		"gestes-roxy-mobile-8f2ed7e07570.modele": "41f816c29765711b52ee4b459c6db40a563968a473de6f7c376fdfb49b18f5e3",
 		"gestes-sam-mobile-1ba7b45f2513.modele": "b1197b2f8cb51f76c9c4373b10315d75747f1a324d4942db695e40fc21989a0c",
-		"ginette-mobile-5eb9c5eee661.modele": "56a3a5726b644bee3198dfa7313b57782f291eb980c26d2951aef34dea0006cb",
-		"londres-agent-far-geometry-78fb6ef2d8f0.modele": "5f8c03b06b4c71f0059ec3b99dd5a23ca9446739dbcd6390ff0d30a72e707510",
-		"londres-agent-mobile-77360bc90cda.modele": "350a6f8ba3b4c29e5d8d2d9f155017ff189170c71cc22ecabfbc0431d381b234",
-		"londres-agent-shadow-geometry-465b033ee3a7.modele": "7bdbcc2cf24b7b6d68e433f8818723dd1ed60519365d9accc8047705f4d1462c",
-		"londres-chef-mobile-edc260b35a19.modele": "0e5e40dac402a7c3c345f801548bfcd4c7bc18ec60ab8f24b96b65ffbc67efe9",
-		"londres-dialogue-far-geometry-f896eb11e5cd.modele": "f4afa8e4795afba1e78bcac584a11cdedacb86a5e62a0002bbcf52f605223269",
-		"londres-dialogue-mobile-578526d005b7.modele": "ad2fab96c9f8b52910422920a975c2bd772531d007a2aeb1f8e0f4646291a749",
-		"londres-dialogue-shadow-geometry-5f496d9e127b.modele": "659e85b8e4b1190ff70a26dcc6b5301e984a376827a21950e5d29cb427ebd9e3",
-		"marcel-mobile-34343021f973.modele": "a2efcd8a70a4abcbd30a30e7c41d04c038c8589c9b0ece14503513299c0be0ee",
-		"mason-far-geometry-724776f1da89.modele": "7fb11ef4b6fe1e59a8527d1cb87c96c1c6163e81ba148cfe211f0dfdc50334f4",
-		"mason-mobile-09a4452aab86.modele": "6d12975ad72da325e7ccf1139dbe6eb00d20e3f9094bafb32be305ce09167018",
-		"mason-shadow-geometry-55e4a4f196db.modele": "33e01610df4769865b31ebb699f14b017ac3f798158aa15cf18435e2d35320bd",
-		"maya-mobile-01f405a62aa3.modele": "311414c2b3a0100abcac4dab9ed3ae6dc718bd6bc7dc5758b865234e46759af3",
-		"montse-mobile-d3db5aa3a267.modele": "328d69d4e70de72b68acae15b7a37ddaf2363c483523dc3452fdf170bb47f8f2",
-		"newyork-agent-far-geometry-a810529327fb.modele": "d8490b4b7a414cc82d55082adeb44316a3078a28ffdb4e632a1712af67033046",
-		"newyork-agent-mobile-756d129e3b33.modele": "1fc40d650b80d7dc504a04fe8890629efb1f934e1e8e2d9a86fa1b8251f0a086",
-		"newyork-agent-shadow-geometry-6a9519e2d2f3.modele": "70835bc907b5dbcf4b58ad98c78a75f04af535a7a08d3378da4ca361a8dc1601",
-		"newyork-capitaine-mobile-e1a78f672f01.modele": "05d6e1e727f9ba86fd16311ff530253ae1ffa5d2b014c3126c371957914b8834",
-		"roxy-mobile-97580213f586.modele": "e2c89ed3cde8e2c64dc99c7a2acd454914752487be4581ff75230c901e4885c9",
-		"sam-mobile-a7ab9ebaac7c.modele": "8113b62fd53b58fe2c944f44c92746132f3e0bab9cc623561d13b6f5566c2a96"
+		"ginette-mobile-f206877dd64c.modele": "bddf7a4604cbfd2defcdf6caf273778ffc737c710f00f1e3115c0b3618466120",
+		"londres-agent-far-geometry-e859b5b5fcc5.modele": "dc758f4470eccb4c43d9d28d088fd1a0a29ab126286e5506f97ad295f53cafca",
+		"londres-agent-mobile-0b14a331a409.modele": "75e249a8e601fb08744c8e5d393c7dd4355e8a34fc68e95fde52eb5b8818e191",
+		"londres-agent-shadow-geometry-6e10d2a37821.modele": "f7411e7a17e35a15124d68b7126634d1607343284ed0e02477ff5e79caf5e7cf",
+		"londres-chef-mobile-e603d10cf65b.modele": "9e9f538b34250bf3a70faca19fded2d226b79db2885261d8a1a017decfd1c0a5",
+		"londres-dialogue-far-geometry-bbbe158e021f.modele": "7d1b685be54c99da5c68c9a1109f920aca13d181babc3ec8f9b11f436c37f9ac",
+		"londres-dialogue-mobile-ae134b525d56.modele": "20ae792a4024a2a371dad99add6318258d1b4cca99376a5b6fd41bed144f6e63",
+		"londres-dialogue-shadow-geometry-4079edfeb880.modele": "9e87215fff9c5d53f240180d4e331010ed46600b8e72ed551f6b990d904e7ebc",
+		"marcel-mobile-245c1f2dce63.modele": "f39e50f6863705b53576ae9331ae19c77bfc57b41cc0e0f6c1e7f9ebb0ba0ceb",
+		"mason-far-geometry-d957e19dd792.modele": "40a546d0f3d659a3f74e03f7ddf2a615fb64e5d47a090ffb720c6bdae69b7c47",
+		"mason-mobile-919d34a02b9a.modele": "8a03ef81d2f09abcd56d2068f3cecfd26be74d5fbd529f5a49054bef4a3e772f",
+		"mason-shadow-geometry-811c55714038.modele": "e70f09f883dd9dfd53c3c3ab0bb946626d09baf8c8396e1f3740430c6e79f109",
+		"maya-mobile-563bd198f6e0.modele": "e9491d1c03d376f6c38d922e3f4e17b0848cb337857ec923b637da19943823ef",
+		"meneur-unreal-mobile-b9ae447db586.modele": "8b4835af408aeebdf95663dfe1a1bb7f339d3b12ae8d842aab375c5123026e1f",
+		"montse-mobile-e0fec90b6462.modele": "bd85df8b6274981412602f7e414a9f9dfa0d21f5108ba140ff9b763607e746f1",
+		"newyork-agent-far-geometry-5c7b63ecd7c8.modele": "6d085d20b06e5c4c4c939da081998cab56284713e9e8eaf9916f731f22efec63",
+		"newyork-agent-mobile-11e057373deb.modele": "f65dca6075b1b56f1a2eefeb41a6d9b6f69248395921913477f98e62a338cafe",
+		"newyork-agent-shadow-geometry-b49cc334c5bd.modele": "cbf9798b0efb5b3467f571329a0c8b8888025d818bde6f16191dd089b86434b8",
+		"newyork-capitaine-mobile-11b3f2b3488a.modele": "00af255cdae280a0eb0c4e52a25b25a3c8b77e99025eb67501f116a5ac60e131",
+		"roxy-mobile-869990ea939c.modele": "2898eeaa68bd3935a37f920d2766f2198c33e1c7f00fddeab4e684492cb25d1d",
+		"sam-mobile-8e7a38ff87a5.modele": "43c838d90616e176ef7477ade8fe52037d2d349f137acd8fe6f9d8c7afbe0917",
+		"tokyo-agent-far-geometry-0f279730a854.modele": "6505fe24e64ba17dec45dde4adada86d9b1b22086da4fcbb5260d2c9dbe29d36",
+		"tokyo-agent-mobile-3447ede87eb3.modele": "500cb746c0ca97892d2c6c4246ac9591f043a756a84f784720d7bacb93614838",
+		"tokyo-agent-shadow-geometry-8bc7669c11f1.modele": "5115217f28bff1e404695894664a841138c13bc58da3f1c898559e6bfe015a6b",
+		"tokyo-chef-mobile-a0d4c42d5778.modele": "a9e032d1cd87c5ce9a7c2102c2b3181f22167cce85bd401d159c16c50069bf2c"
 	}) {
 		this.etat = etat;
 		this.rangement = new RangementModeles(etat.storage.sql, attendus);
