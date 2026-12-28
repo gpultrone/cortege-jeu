@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/barcelone-sergent-mobile-b9efff33239a.modele`;export{e as default};

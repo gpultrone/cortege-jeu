@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/tokyo-agent-far-geometry-3193c18d9774.modele`;export{e as default};

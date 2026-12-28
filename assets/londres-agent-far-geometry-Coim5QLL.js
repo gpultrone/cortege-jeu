@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/londres-agent-far-geometry-07b1d5b11e58.modele`;export{e as default};

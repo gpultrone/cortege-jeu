@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/newyork-agent-shadow-geometry-495ff5c25f09.modele`;export{e as default};

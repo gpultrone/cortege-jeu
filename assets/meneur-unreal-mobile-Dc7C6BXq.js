@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/meneur-unreal-mobile-28f400651a22.modele`;export{e as default};

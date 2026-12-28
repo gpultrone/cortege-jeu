@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/ginette-mobile-a0797e3784da.modele`;export{e as default};

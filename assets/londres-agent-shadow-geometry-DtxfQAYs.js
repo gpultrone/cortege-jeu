@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/londres-agent-shadow-geometry-d413f3d3e656.modele`;export{e as default};

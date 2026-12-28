@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/londres-dialogue-shadow-geometry-8d3ca0c4b4b2.modele`;export{e as default};

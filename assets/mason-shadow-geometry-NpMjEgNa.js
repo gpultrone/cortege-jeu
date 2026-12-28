@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/mason-shadow-geometry-b8a20371ee20.modele`;export{e as default};
