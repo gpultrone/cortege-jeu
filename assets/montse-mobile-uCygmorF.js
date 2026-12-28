@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/montse-mobile-ae14ac4bdc01.modele`;export{e as default};

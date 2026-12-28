@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/newyork-agent-mobile-de2c9c748b6f.modele`;export{e as default};

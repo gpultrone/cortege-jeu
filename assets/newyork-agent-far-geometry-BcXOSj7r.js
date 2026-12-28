@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/newyork-agent-far-geometry-fc49c47d26dc.modele`;export{e as default};

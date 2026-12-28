@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/tokyo-chef-mobile-263e471013c9.modele`;export{e as default};

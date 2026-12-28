@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/londres-dialogue-mobile-d4e37b124673.modele`;export{e as default};

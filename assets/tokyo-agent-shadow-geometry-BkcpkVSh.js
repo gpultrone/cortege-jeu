@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/tokyo-agent-shadow-geometry-c6ab90bba3b5.modele`;export{e as default};

@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/tokyo-agent-mobile-e61c6b33b7ef.modele`;export{e as default};

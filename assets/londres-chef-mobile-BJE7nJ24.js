@@ -1,0 +1,1 @@
+var e=`https://cortege-jeu.matele-maison.workers.dev/modeles/londres-chef-mobile-11726a151bde.modele`;export{e as default};
